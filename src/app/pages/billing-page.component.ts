@@ -241,19 +241,9 @@ export class BillingPageComponent implements OnInit {
         if (await this.leaveComplimentaryBilling()) return;
       }
       const returnedFromUpdate = this.route.snapshot.queryParamMap.get('billing') === 'updated';
-      let synchronized = false;
-      if (tenants.length && this.account()?.provider_subscription_id) {
-        try {
-          const account = await firstValueFrom(this.api.post<BillingAccount>(`/billing/tenants/${this.tenantId()}/account/sync`, {}));
-          this.account.set(account);
-          synchronized = true;
-        } catch (error) {
-          await this.feedback.error(error);
-        }
-      }
-      if (returnedFromUpdate && synchronized) {
-        await this.feedback.success(this.i18n.text('planUpdateConfirmed'));
-        await this.router.navigate([], { queryParams: {}, replaceUrl: true });
+      if (this.account()?.provider_subscription_id) {
+        if (returnedFromUpdate) await this.refreshSubscription(true);
+        else void this.refreshSubscription(false);
       }
       const checkout = this.route.snapshot.queryParamMap.get('checkout');
       if (checkout === 'success') await this.feedback.success(this.i18n.text('checkoutSuccess'));
@@ -441,6 +431,22 @@ export class BillingPageComponent implements OnInit {
   }
   async portal(): Promise<void> { await this.redirect<BillingPortal>(`/billing/tenants/${this.tenantId()}/portal`, 'portal_url', { product_code: this.selectedPlan(), billing_interval: this.billingInterval() }); }
   openCheckout(): void { if (this.checkoutUrl()) window.location.assign(this.checkoutUrl()); }
+
+  private async refreshSubscription(returnedFromUpdate: boolean): Promise<void> {
+    const id = this.tenantId();
+    const current = this.account();
+    try {
+      const account = await firstValueFrom(this.api.post<BillingAccount>(`/billing/tenants/${id}/account/sync`, {}));
+      if (id !== this.tenantId() || current !== this.account()) return;
+      this.account.set(account);
+      if (returnedFromUpdate) {
+        await this.feedback.success(this.i18n.text('planUpdateConfirmed'));
+        if (id === this.tenantId()) await this.router.navigate([], { queryParams: {}, replaceUrl: true });
+      }
+    } catch (error) {
+      if (returnedFromUpdate && id === this.tenantId()) await this.feedback.error(error);
+    }
+  }
 
   private async loadAccount(): Promise<void> {
     const id = this.tenantId();
