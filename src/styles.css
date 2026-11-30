@@ -1,7 +1,9 @@
+@import "@fontsource-variable/noto-sans-jp";
+
 :root {
   color: #18212f;
   background: #f6f8fb;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP Variable", sans-serif;
   --rubrica-900: #3b151d;
   --rubrica-800: #641923;
   --rubrica-700: #8f1d2c;
@@ -10,6 +12,8 @@
   --rubrica-100: #fff0ee;
   --rubrica-50: #fffaf8;
 }
+
+:root:lang(ja) { font-family: "Noto Sans JP Variable", sans-serif; }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
