@@ -51,11 +51,11 @@ interface BusinessUpgradeReview {
               <article class="card billing-plans">
               <header class="plans-header">
                 <h2>{{ sectionLabel('plans') }}</h2>
-                <div class="billing-interval" role="group" [attr.aria-label]="sectionLabel('frequency')"><button type="button" [attr.aria-pressed]="billingInterval() === 'month'" (click)="billingInterval.set('month')">{{ monthlyLabel() }}</button><button type="button" [attr.aria-pressed]="billingInterval() === 'year'" (click)="billingInterval.set('year')">{{ annualLabel() }}</button></div>
+                <div class="billing-interval" role="group" [attr.aria-label]="sectionLabel('frequency')"><button type="button" [attr.aria-pressed]="billingInterval() === 'month'" (click)="selectInterval('month')">{{ monthlyLabel() }}</button><button type="button" [attr.aria-pressed]="billingInterval() === 'year'" (click)="selectInterval('year')">{{ annualLabel() }}</button></div>
               </header>
               <div class="plans" [class.two-options]="availablePlans().length === 2">
                 @for (plan of availablePlans(); track plan) {
-                  <button type="button" class="plan-option" [attr.aria-pressed]="selectedPlan() === plan" [class.selected]="selectedPlan() === plan" (click)="selectedPlan.set(plan)">
+                  <button type="button" class="plan-option" [attr.aria-pressed]="selectedPlan() === plan" [class.selected]="selectedPlan() === plan" (click)="selectPlan(plan)">
                     <strong>{{ planLabel(plan) }}</strong><span class="plan-price">{{ planPrice(plan) }}</span>
                     <ul>@for (feature of planFeatures(plan); track feature) { <li>{{ feature }}</li> }</ul>
                   </button>
@@ -183,6 +183,7 @@ export class BillingPageComponent implements OnInit {
   readonly billingInterval = signal<'month' | 'year'>('month');
   readonly checkoutUrl = signal('');
   readonly checkoutQrCode = signal('');
+  private checkoutAttempt: symbol | null = null;
   businessLegalName = '';
   businessCnpj = '';
   readonly businessReview = signal<BusinessUpgradeReview | null>(null);
@@ -255,19 +256,47 @@ export class BillingPageComponent implements OnInit {
 
   selectedTenantLabel(): string { const tenant = this.tenants().find(item => item.id === this.tenantId()); return tenant ? `${tenant.name} · ${tenant.currency}` : this.i18n.text('chooseTenant'); }
   selectedTenant(): TenantItem | undefined { return this.tenants().find(item => item.id === this.tenantId()); }
+  selectPlan(plan: 'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'): void {
+    if (plan === this.selectedPlan()) return;
+    this.clearCheckout();
+    this.selectedPlan.set(plan);
+  }
+  selectInterval(interval: 'month' | 'year'): void {
+    if (interval === this.billingInterval()) return;
+    this.clearCheckout();
+    this.billingInterval.set(interval);
+  }
   async selectTenant(id: string, menu?: HTMLDetailsElement): Promise<void> {
     if (menu) menu.open = false;
     const tenant = this.tenants().find(item => item.id === id);
     const accountSlug = this.auth.context()?.account_public_slug;
     if (!tenant || !accountSlug) return;
+    if (id !== this.tenantId()) this.clearCheckout();
     this.tenantId.set(id);
     await this.router.navigateByUrl(this.planUrl(tenant, accountSlug));
+    if (this.tenantId() !== id) return;
     await this.loadAccount();
     await this.leaveComplimentaryBilling();
   }
   statusLabel(status: string): string { const keys: Record<string, Parameters<I18nService['text']>[0]> = { active:'active', pending:'pending', past_due:'pastDue', cancelled:'cancelled', paused:'paused', not_configured:'notConfigured' }; return this.i18n.text(keys[status] ?? 'notConfigured'); }
-  planName(): string { const account = this.account(); if (account?.complimentary_lifetime) return this.i18n.text('lifetimePlan'); if (account?.current_product_code === 'rubrica_team' && this.fileLimit(account) !== null) return this.teamPlanLabel(); if (account?.current_product_code === 'rubrica_intermediate' && this.fileLimit(account) !== null) return this.i18n.text('intermediatePlan'); if (account?.current_product_code === 'rubrica_base' && this.fileLimit(account) !== null) return this.i18n.text('basePlan'); return this.i18n.text('free'); }
-  planHelp(): string { const account = this.account(); if (account?.complimentary_lifetime) return this.i18n.text('lifetimePlanHelp'); if (account?.current_product_code === 'rubrica_team' && this.fileLimit(account) !== null) return this.teamPlanHelp(); if (account?.current_product_code === 'rubrica_intermediate' && this.fileLimit(account) !== null) return this.i18n.text('intermediatePlanHelp'); if (account?.current_product_code === 'rubrica_base' && this.fileLimit(account) !== null) return this.i18n.text('basePlanHelp'); return this.i18n.text('fiveFree'); }
+  planName(): string {
+    const account = this.account();
+    if (account?.complimentary_lifetime) return this.i18n.text('lifetimePlan');
+    const plan = account && this.fileLimit(account) !== null ? this.currentPlan(account) : null;
+    if (plan === 'rubrica_team') return this.teamPlanLabel();
+    if (plan === 'rubrica_intermediate') return this.i18n.text('intermediatePlan');
+    if (plan === 'rubrica_base') return this.i18n.text('basePlan');
+    return this.i18n.text('free');
+  }
+  planHelp(): string {
+    const account = this.account();
+    if (account?.complimentary_lifetime) return this.i18n.text('lifetimePlanHelp');
+    const plan = account && this.fileLimit(account) !== null ? this.currentPlan(account) : null;
+    if (plan === 'rubrica_team') return this.teamPlanHelp();
+    if (plan === 'rubrica_intermediate') return this.i18n.text('intermediatePlanHelp');
+    if (plan === 'rubrica_base') return this.i18n.text('basePlanHelp');
+    return this.i18n.text('fiveFree');
+  }
   usageLabel(): string { const account = this.account(); return account && this.fileLimit(account) !== null ? this.i18n.text('monthlyUsage') : this.i18n.text('usage'); }
   usageValue(): string { const account = this.account(); if (!account) return this.i18n.text('unavailable'); return this.fileLimit(account) !== null ? this.i18n.text('files', { count: this.filesUsed(account) }) : this.i18n.text('signatures', { count: account.signatures_used }); }
   canSubscribe(): boolean { const account = this.account(); return Boolean(account && !account.complimentary_lifetime && (!account.provider_subscription_id || ['cancelled', 'not_configured'].includes(account.status)) && (['rubrica_base', 'rubrica_intermediate', 'rubrica_team'] as const).some(plan => this.planSelectable(plan))); }
@@ -350,7 +379,38 @@ export class BillingPageComponent implements OnInit {
     finally { this.submitting.set(false); }
   }
 
-  async checkout(): Promise<void> { this.submitting.set(true); try { const result = await firstValueFrom(this.api.post<BillingCheckout>(`/billing/tenants/${this.tenantId()}/checkout`, { product_code: this.selectedPlan(), billing_interval: this.billingInterval() })); this.checkoutUrl.set(result.checkout_url); this.checkoutQrCode.set(await QRCode.toDataURL(result.checkout_url, { width: 260, margin: 2 })); } catch (error) { await this.feedback.error(error); } finally { this.submitting.set(false); } }
+  async checkout(): Promise<void> {
+    if (this.submitting()) return;
+    this.clearCheckout();
+    const attempt = Symbol();
+    this.checkoutAttempt = attempt;
+    this.submitting.set(true);
+    try {
+      const result = await firstValueFrom(this.api.post<BillingCheckout>(
+        `/billing/tenants/${this.tenantId()}/checkout`,
+        { product_code: this.selectedPlan(), billing_interval: this.billingInterval() },
+      ));
+      if (this.checkoutAttempt !== attempt) return;
+      this.checkoutUrl.set(result.checkout_url);
+      const qr = await QRCode.toDataURL(result.checkout_url, { width: 260, margin: 2 });
+      if (this.checkoutAttempt === attempt) this.checkoutQrCode.set(qr);
+    } catch (error) {
+      if (this.checkoutAttempt === attempt) await this.feedback.error(error);
+    } finally {
+      if (this.checkoutAttempt === attempt) {
+        this.checkoutAttempt = null;
+        this.submitting.set(false);
+      }
+    }
+  }
+  private clearCheckout(): void {
+    if (this.checkoutAttempt !== null) {
+      this.checkoutAttempt = null;
+      this.submitting.set(false);
+    }
+    this.checkoutUrl.set('');
+    this.checkoutQrCode.set('');
+  }
   async completeBusinessRegistration(): Promise<void> {
     this.submitting.set(true);
     try {
@@ -478,7 +538,19 @@ export class BillingPageComponent implements OnInit {
   }
   private planUrl(tenant: TenantItem, accountSlug: string): string { return tenantDashboardUrl(tenant, accountSlug).replace(/dashboard$/, 'plan'); }
   private async leaveComplimentaryBilling(): Promise<boolean> { return false; }
-  private fileLimit(account: BillingAccount): number | null { if (typeof account.files_limit === 'number') return account.files_limit; if (!['active', 'past_due'].includes(account.status)) return null; if (account.current_product_code === 'rubrica_base') return 20; if (account.current_product_code === 'rubrica_intermediate') return 80; if (account.current_product_code === 'rubrica_team') return 220; return null; }
+  private currentPlan(account: BillingAccount): string | null | undefined {
+    const plan = account.plan_code ?? account.current_product_code;
+    return plan === 'rubrica_mvp' ? 'rubrica_base' : plan;
+  }
+  private fileLimit(account: BillingAccount): number | null {
+    if (account.files_limit !== undefined) return account.files_limit;
+    if (!['active', 'past_due'].includes(account.status)) return null;
+    const plan = this.currentPlan(account);
+    if (plan === 'rubrica_base') return 20;
+    if (plan === 'rubrica_intermediate') return 80;
+    if (plan === 'rubrica_team') return 220;
+    return null;
+  }
   private filesUsed(account: BillingAccount): number { return account.files_uploaded_in_period ?? 0; }
   private async redirect<T extends BillingCheckout | BillingPortal>(path: string, key: keyof T, payload: object = {}): Promise<void> {
     this.submitting.set(true);

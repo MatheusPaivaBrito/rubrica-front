@@ -30,7 +30,7 @@ export function tenantDashboardUrl(tenant: Pick<TenantItem, 'slug' | 'kind'>, ac
 
 export function accountLandingUrl(tenants: TenantItem[], accountPublicSlug: string): string {
   const selectable = tenants.filter(tenant => tenant.workspace_selectable === true);
-  const tenant = selectable.length === 1 ? selectable[0] : tenants[0];
+  const tenant = selectable[0] ?? tenants[0];
   return tenant ? tenantDashboardUrl(tenant, accountPublicSlug) : '/reactivate-account';
 }
 
@@ -59,14 +59,17 @@ export class AuthService {
 
   async restore(): Promise<AccessContext | null> {
     if (!this.browser) return null;
-    if (!getAccessToken()) {
-      try {
+    try {
+      if (!getAccessToken()) {
         const response = await firstValueFrom(this.http.post<LoginResponse>('/auth/refresh', {}));
         setAccessToken(response.access_token);
-      } catch { return null; }
+      }
+      return await this.loadContext();
+    } catch {
+      setAccessToken(null);
+      this.context.set(null);
+      return null;
     }
-    try { return await this.loadContext(); }
-    catch { setAccessToken(null); return null; }
   }
 
   async logout(): Promise<void> {
