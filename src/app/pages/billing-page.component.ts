@@ -12,6 +12,13 @@ import { I18nService } from '../core/i18n.service';
 import { BillingAccount, BillingCheckout, BillingPortal, TenantItem, TenantTeam } from '../core/models';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 
+interface BillingPlanPrice {
+  product_code: string;
+  billing_interval: 'month' | 'year';
+  currency: string;
+  unit_amount: number;
+}
+
 interface BusinessUpgradeReview {
   legal_name: string;
   cnpj_masked: string;
@@ -177,6 +184,7 @@ export class BillingPageComponent implements OnInit {
   readonly tenantId = signal('');
   readonly closureState = signal<TenantTeam | null>(null);
   readonly account = signal<BillingAccount | null>(null);
+  readonly planPrices = signal<BillingPlanPrice[]>([]);
   readonly loading = signal(true);
   readonly submitting = signal(false);
   readonly selectedPlan = signal<'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'>('rubrica_base');
@@ -334,7 +342,17 @@ export class BillingPageComponent implements OnInit {
   showPortalAction(): boolean { const account = this.account(); return Boolean(account && !account.complimentary_lifetime && account.provider_customer_id && account.provider_subscription_id); }
   portalActionLabel(): string { const account = this.account(); if (account?.cancel_at_period_end) return this.i18n.text('reactivateSubscription'); if (account?.current_product_code === 'rubrica_base' && this.fileLimit(account) !== null) return this.i18n.text('upgradePlan'); if (account?.current_product_code === 'rubrica_intermediate' && this.fileLimit(account) !== null) return this.i18n.text('changePlan'); return this.i18n.text('manageSubscription'); }
   confirmChangeLabel(): string { return this.local({ 'pt-BR':'Confirmar troca no Stripe', en:'Confirm change in Stripe', es:'Confirmar cambio en Stripe', 'ja-JP':'Stripeで変更を確認' }); }
-  planPrice(plan: 'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'): string { if (this.selectedTenantCurrency() !== 'BRL') return this.i18n.text('priceAtCheckout', { currency: this.selectedTenantCurrency() }); if (this.billingInterval() === 'year') { if (plan === 'rubrica_base') return 'R$ 299,90/ano'; if (plan === 'rubrica_intermediate') return 'R$ 699,90/ano'; return 'R$ 1.499,90/ano'; } if (plan === 'rubrica_base') return 'R$ 29,90/mês'; if (plan === 'rubrica_intermediate') return 'R$ 69,90/mês'; return 'R$ 149,90/mês'; }
+  planPrice(plan: 'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'): string {
+    const price = this.planPrices().find(item =>
+      item.product_code === plan && item.billing_interval === this.billingInterval(),
+    );
+    if (!price) return this.i18n.text('priceAtCheckout', { currency: this.selectedTenantCurrency() });
+
+    const divisor = price.currency === 'JPY' ? 1 : 100;
+    return new Intl.NumberFormat(this.i18n.locale(), {
+      style: 'currency', currency: price.currency,
+    }).format(price.unit_amount / divisor);
+  }
   businessEligible(): boolean { const account = this.account(); return Boolean(account?.complimentary_lifetime || (['rubrica_intermediate', 'rubrica_team'].includes(account?.current_product_code ?? '') && ['active', 'past_due'].includes(account?.status ?? ''))); }
   businessEyebrow(): string { return this.local({ 'pt-BR':'CONTA EMPRESARIAL', en:'BUSINESS ACCOUNT', es:'CUENTA EMPRESARIAL', 'ja-JP':'法人アカウント' }); }
   businessPendingTitle(): string { return this.local({ 'pt-BR':'Conclua o cadastro empresarial', en:'Complete the business registration', es:'Completa el registro empresarial', 'ja-JP':'法人登録を完了してください' }); }
@@ -429,6 +447,7 @@ export class BillingPageComponent implements OnInit {
     this.businessReview.set(null);
     this.closureState.set(null);
     this.account.set(null);
+    this.planPrices.set([]);
     if (this.selectedTenant()?.kind === 'business') {
       const state = await firstValueFrom(this.api.get<TenantTeam>(`/tenants/${id}/team`));
       if (id !== this.tenantId()) return;
@@ -439,10 +458,20 @@ export class BillingPageComponent implements OnInit {
     if (id !== this.tenantId()) return;
     this.account.set(account);
     this.selectedPlan.set(this.availablePlans()[0] ?? 'rubrica_base');
+    if (this.availablePlans().length) void this.loadPlanPrices(id);
     if (this.selectedTenant()?.kind !== 'personal') return;
     const review = await firstValueFrom(this.api.get<BusinessUpgradeReview | null>(`/tenants/${id}/business-upgrade-review`));
     if (id === this.tenantId()) this.businessReview.set(review);
   }
+  private async loadPlanPrices(id: string): Promise<void> {
+    try {
+      const prices = await firstValueFrom(this.api.get<BillingPlanPrice[]>(`/billing/tenants/${id}/plan-prices`));
+      if (id === this.tenantId() && Array.isArray(prices)) this.planPrices.set(prices);
+    } catch {
+      // Leave checkout available if the price preview is temporarily unavailable.
+    }
+  }
+
   sectionLabel(section: 'current' | 'plans' | 'frequency'): string {
     return this.local({
       current: { 'pt-BR': 'Plano atual', en: 'Current plan', es: 'Plan actual', 'ja-JP': '現在のプラン' },

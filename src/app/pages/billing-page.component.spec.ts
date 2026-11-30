@@ -20,3 +20,21 @@ describe('subscription actions', () => {
     expect(BillingPageComponent.prototype.canSubscribe.call(state)).toBe(checkout);
   });
 });
+
+describe('plan price preview', () => {
+  it.each([
+    ['month', 490, 'USD', '$4.90'],
+    ['year', 4900, 'USD', '$49.00'],
+    ['month', 3990, 'JPY', '¥3,990'],
+    ['year', 39900, 'JPY', '¥39,900'],
+  ] as const)('formats %s price in %s minor units for %s', (interval, amount, currency, expected) => {
+    const state = {
+      planPrices: () => [
+        { product_code: 'rubrica_base', billing_interval: interval, currency, unit_amount: amount },
+      ],
+      billingInterval: () => interval,
+      i18n: { locale: () => 'en' },
+    } as unknown as BillingPageComponent;
+    expect(BillingPageComponent.prototype.planPrice.call(state, 'rubrica_base')).toBe(expected);
+  });
+});
