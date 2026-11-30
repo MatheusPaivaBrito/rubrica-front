@@ -80,6 +80,13 @@ const documentTableColumns = [
   { accessorKey: 'id' },
 ];
 
+interface SignerRepresentative {
+  member_id: string;
+  tenant_id: string;
+  email: string;
+  name: string;
+}
+
 @Component({
   standalone: true,
   imports: [
@@ -950,7 +957,7 @@ const documentTableColumns = [
                             }}
                           </p>
                         </div>
-                        @if (signerContacts().length) {
+                        @if (signerParticipantRole === 'external_signer' && signerContacts().length) {
                           <div class="contact-picker">
                             <label
                               >{{ i18n.text('previousInvitees')
@@ -993,8 +1000,17 @@ const documentTableColumns = [
                               (valueChange)="selectParticipantRole($event)"
                             /><small class="muted">{{ participantTypeHelp() }}</small>
                           </div>
-                          <label
-                            >{{ i18n.text('name')
+                          @if (signerParticipantRole === 'company_representative') {
+                            <app-rubrica-select
+                              [ariaLabel]="companyRepresentativeLabel()"
+                              [value]="representativeMemberId"
+                              [options]="representativeOptions()"
+                              [fitViewport]="true"
+                              (valueChange)="representativeMemberId = $event"
+                            />
+                          } @else {
+                            <label
+                              >{{ i18n.text('name')
                             }}<input
                               name="signerName"
                               [(ngModel)]="signerName"
@@ -1009,6 +1025,7 @@ const documentTableColumns = [
                               required
                               autocomplete="email"
                           /></label>
+                          }
                           @if (emailInvitationsEnabled()) {
                             <div class="signer-language-field">
                               <span class="field-label">{{ i18n.text('language') }}</span
@@ -1021,7 +1038,7 @@ const documentTableColumns = [
                           }
                           <button
                             class="button full-width"
-                            [disabled]="submitting() || !signerName.trim() || !signerEmail.trim()"
+                            [disabled]="submitting() || !canAddSigner()"
                           >
                             {{ i18n.text('add') }}
                           </button>
@@ -1394,6 +1411,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly requests = signal<SignatureRequest[]>([]);
   readonly signers = signal<Signer[]>([]);
   readonly signerContacts = signal<SignerContact[]>([]);
+  readonly signerRepresentatives = signal<SignerRepresentative[]>([]);
   readonly contactSearch = signal('');
   readonly contactPickerOpen = signal(false);
   readonly tenants = signal<TenantItem[]>([]);
@@ -1497,6 +1515,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   signerEmail = '';
   signerLocale: 'pt-BR' | 'en' | 'es' | 'ja-JP' = 'en';
   signerParticipantRole: 'external_signer' | 'company_representative' = 'external_signer';
+  representativeMemberId = '';
   title = '';
   expiresAt = '';
   file: File | null = null;
@@ -1807,11 +1826,11 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     return this.signerParticipantRole === 'company_representative'
       ? this.localized({
           'pt-BR':
-            'Use o e-mail de um administrador ou membro ativo deste tenant. A assinatura vinculará o CPF da pessoa ao CNPJ da empresa.',
-          en: 'Use the email of an active administrator or member of this tenant. The signature will bind the person’s CPF to the company’s CNPJ.',
-          es: 'Usa el correo de un administrador o miembro activo de este tenant. La firma vinculará el CPF de la persona al CNPJ de la empresa.',
+            'Selecione uma pessoa autorizada deste workspace. A assinatura vinculará o CPF da pessoa ao CNPJ da empresa.',
+          en: 'Choose an authorized member of this workspace. The signature will bind the person’s CPF to the company’s CNPJ.',
+          es: 'Elige a una persona autorizada de este espacio. La firma vinculará el CPF de la persona al CNPJ de la empresa.',
           'ja-JP':
-            'このテナントの有効な管理者またはメンバーのメールアドレスを使用してください。署名に本人のCPFと会社のCNPJが記録されます。',
+            'このワークスペースで権限を持つメンバーを選択してください。署名に本人のCPFと会社のCNPJが記録されます。',
         })
       : this.localized({
           'pt-BR': 'A pessoa assinará em nome próprio, sem representar esta empresa.',
@@ -1840,12 +1859,40 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const options: RubricaSelectOption[] = [
       { value: 'external_signer', label: this.externalSignerLabel() },
     ];
-    if (this.selectedTenant()?.kind === 'business')
+    if (this.signerRepresentatives().length || this.selectedTenant()?.kind === 'business')
       options.push({ value: 'company_representative', label: this.companyRepresentativeLabel() });
     return options;
   }
   selectParticipantRole(value: string): void {
-    this.signerParticipantRole = value as 'external_signer' | 'company_representative';
+    if (value !== 'external_signer' && value !== 'company_representative') return;
+    this.signerParticipantRole = value;
+    this.representativeMemberId = '';
+  }
+  representativeOptions(): RubricaSelectOption[] {
+    const alreadyAdded = new Set(this.signers().map(signer => signer.email.toLowerCase()));
+    const self = this.auth.context()?.subject.toLowerCase();
+    const you = this.localized({ 'pt-BR': 'Eu mesmo', en: 'Myself', es: 'Yo mismo', 'ja-JP': '自分' });
+    const available = this.signerRepresentatives().filter(item => !alreadyAdded.has(item.email.toLowerCase()));
+    const placeholder = available.length
+      ? this.localized({ 'pt-BR': 'Selecione uma pessoa', en: 'Select a person', es: 'Selecciona una persona', 'ja-JP': 'メンバーを選択' })
+      : this.localized({ 'pt-BR': 'Nenhum representante disponível', en: 'No representatives available', es: 'No hay representantes disponibles', 'ja-JP': '選択できる代表者がいません' });
+    return [{ value: '', label: placeholder, disabled: true }, ...available.map(item => ({
+      value: item.member_id,
+      label: item.email.toLowerCase() === self
+        ? `${you} · ${item.email}`
+        : item.name === item.email ? item.email : `${item.name} · ${item.email}`,
+    }))];
+  }
+  private selectedRepresentative(): SignerRepresentative | undefined {
+    return this.signerRepresentatives().find(item =>
+      item.member_id === this.representativeMemberId &&
+      !this.signers().some(signer => signer.email.toLowerCase() === item.email.toLowerCase()),
+    );
+  }
+  canAddSigner(): boolean {
+    return this.signerParticipantRole === 'company_representative'
+      ? !!this.selectedRepresentative()
+      : !!(this.signerName.trim() && this.signerEmail.trim());
   }
   private localized(values: Record<Locale, string>): string {
     return values[this.i18n.locale()];
@@ -1984,13 +2031,23 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.signerName = '';
     this.signerEmail = '';
     this.signerLocale = this.i18n.locale();
+    this.selectParticipantRole('external_signer');
+    this.signerContacts.set([]);
+    this.signerRepresentatives.set([]);
     this.requestEvidence.set([]);
     this.requestModalOpen.set(true);
     this.syncModalLock();
     this.detailsLoading.set(true);
     try {
-      await this.loadSigners(request.id);
-      if (request.status === 'draft') await this.loadSignerContacts();
+      if (request.status === 'draft') {
+        await Promise.all([
+          this.loadSigners(request.id),
+          this.loadSignerContacts(request.id),
+          this.loadSignerRepresentatives(request.id),
+        ]);
+      } else {
+        await this.loadSigners(request.id);
+      }
       if (this.isAdmin() && request.status !== 'draft') await this.loadAdminRequestDetails(request);
     } catch (error) {
       await this.feedback.error(error, this.i18n.text('detailsLoadFailed'));
@@ -2246,25 +2303,27 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   async addSigner(): Promise<void> {
     const request = this.selectedRequest();
-    if (!request || !this.signerName.trim() || !this.signerEmail.trim()) return;
-    const representedTenantId =
-      this.signerParticipantRole === 'company_representative' ? this.tenantId : null;
+    if (!request || !this.canAddSigner()) return;
+    const representative = this.signerParticipantRole === 'company_representative'
+      ? this.selectedRepresentative()
+      : undefined;
     await this.run(async () => {
       const created = await firstValueFrom(
         this.api.post<Signer>(`/signature-requests/${request.id}/signers`, {
-          name: this.signerName.trim(),
-          email: this.signerEmail.trim().toLowerCase(),
+          name: representative?.name ?? this.signerName.trim(),
+          email: representative?.email ?? this.signerEmail.trim().toLowerCase(),
           preferred_locale: this.signerLocale,
           participant_role: this.signerParticipantRole,
-          represented_tenant_id: representedTenantId,
+          represented_tenant_id: representative?.tenant_id ?? null,
+          representative_member_id: representative?.member_id ?? null,
         }),
       );
       this.signerName = '';
       this.signerEmail = '';
       this.signerLocale = this.i18n.locale();
-      this.signerParticipantRole = 'external_signer';
+      this.selectParticipantRole('external_signer');
       this.contactSearch.set('');
-      await Promise.all([this.loadSigners(request.id), this.loadSignerContacts()]);
+      await Promise.all([this.loadSigners(request.id), this.loadSignerContacts(request.id)]);
       if (!['BR_CPF', 'BR_CNPJ'].includes(created.identity_document_type || '')) {
         if (created.identity_account_status === 'active') {
           await Swal.fire({
@@ -2920,12 +2979,20 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       await firstValueFrom(this.api.get<Signer[]>(`/signature-requests/${requestId}/signers`)),
     );
   }
-  private async loadSignerContacts(): Promise<void> {
-    const tenant = this.tenants().find((item) => item.slug === this.tenantSlug);
-    if (!tenant) return;
-    this.signerContacts.set(
-      await firstValueFrom(this.api.get<SignerContact[]>(`/tenants/${tenant.id}/signer-contacts`)),
+  private async loadSignerRepresentatives(requestId: string): Promise<void> {
+    if (this.selectedTenant()?.kind !== 'business') return;
+    const representatives = await firstValueFrom(
+      this.api.get<SignerRepresentative[]>(`/signature-requests/${requestId}/representatives`),
     );
+    if (this.selectedRequest()?.id === requestId) this.signerRepresentatives.set(representatives);
+  }
+  private async loadSignerContacts(requestId: string): Promise<void> {
+    const tenant = this.selectedTenant();
+    if (!tenant) return;
+    const contacts = await firstValueFrom(
+      this.api.get<SignerContact[]>(`/tenants/${tenant.id}/signer-contacts`),
+    );
+    if (this.selectedRequest()?.id === requestId) this.signerContacts.set(contacts);
   }
   private async loadBilling(tenant: TenantItem): Promise<void> {
     if (tenant.role !== 'admin') return;
