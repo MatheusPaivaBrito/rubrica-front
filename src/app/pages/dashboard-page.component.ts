@@ -20,7 +20,7 @@ import {
 } from '@tanstack/angular-table';
 
 import { ApiService } from '../core/api.service';
-import { AuthService, tenantDashboardUrl } from '../core/auth.service';
+import { accountLandingUrl, AuthService, tenantDashboardUrl } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
 import {
   TenantTeam,
@@ -95,19 +95,23 @@ const documentTableColumns = [
   template: `
     <main class="shell">
       <div class="workspace-layout">
-        <app-workspace-sidebar [tenant]="selectedTenant()" />
+        <app-workspace-sidebar
+          [tenant]="selectedTenant()"
+          [availableWorkspaces]="tenants()"
+          [workspaceBilling]="billingFor(selectedTenant()?.id ?? '')"
+        />
         <section class="container dashboard-container">
-          @if (loading()) {
-            <p class="notice">{{ i18n.text('workspaceLoading') }}</p>
-          } @else {
-            <header class="dashboard-header">
-              <div>
-                <p class="eyebrow">{{ i18n.text('overview') }}</p>
-                <h1>{{ i18n.text('signatureCenter') }}</h1>
-                <p class="muted">{{ i18n.text('dashboardHelp') }}</p>
-              </div>
-            </header>
+          <header class="dashboard-header">
+            <div>
+              <p class="eyebrow">{{ i18n.text('overview') }}</p>
+              <h1>{{ i18n.text('signatureCenter') }}</h1>
+              <p class="muted">{{ i18n.text('dashboardHelp') }}</p>
+            </div>
+          </header>
 
+          @if (loading()) {
+            <p class="notice" role="status">{{ i18n.text('workspaceLoading') }}</p>
+          } @else {
             <section class="stats-grid" [attr.aria-label]="i18n.text('overview')">
               <article class="stat-card">
                 <span>{{ i18n.text('documentsPlural') }}</span
@@ -1534,7 +1538,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         await this.router.navigate(['/security']);
         return;
       }
-      const dashboardUrl = await this.auth.dashboardUrl();
       const accountSlug = this.route.snapshot.paramMap.get('accountSlug');
       const tenantSlug = this.route.snapshot.paramMap.get('tenantSlug');
       const legacyAccountId = this.route.snapshot.paramMap.get('tenantAccountId');
@@ -1551,7 +1554,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       if (!selectedTenant && tenantSlug && !accountSlug)
         selectedTenant = tenants.find((tenant) => tenant.slug === tenantSlug);
       if (!selectedTenant) {
-        await this.router.navigateByUrl(dashboardUrl, { replaceUrl: true });
+        await this.router.navigateByUrl(accountLandingUrl(tenants, context.account_public_slug), {
+          replaceUrl: true,
+        });
         return;
       }
       const canonicalUrl = tenantDashboardUrl(selectedTenant, context.account_public_slug);
@@ -1571,7 +1576,8 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           return;
         }
       }
-      await Promise.all([this.reload(), this.loadBilling(tenants)]);
+      void this.loadBilling(selectedTenant);
+      await this.reload();
     } catch (error) {
       await this.feedback.error(error, this.i18n.text('dashboardLoadFailed'));
     } finally {
@@ -2921,24 +2927,16 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       await firstValueFrom(this.api.get<SignerContact[]>(`/tenants/${tenant.id}/signer-contacts`)),
     );
   }
-  private async loadBilling(tenants: TenantItem[]): Promise<void> {
-    if (!this.isAdmin()) return;
-    const manageableTenants = tenants.filter((tenant) => tenant.role === 'admin');
-    const results = await Promise.allSettled(
-      manageableTenants.map(
-        async (tenant) =>
-          [
-            tenant.id,
-            await firstValueFrom(
-              this.api.get<BillingAccount>(`/billing/tenants/${tenant.id}/account`),
-            ),
-          ] as const,
-      ),
-    );
-    const accounts: Record<string, BillingAccount> = {};
-    for (const result of results)
-      if (result.status === 'fulfilled') accounts[result.value[0]] = result.value[1];
-    this.billingAccounts.set(accounts);
+  private async loadBilling(tenant: TenantItem): Promise<void> {
+    if (tenant.role !== 'admin') return;
+    try {
+      const account = await firstValueFrom(
+        this.api.get<BillingAccount>(`/billing/tenants/${tenant.id}/account`),
+      );
+      if (this.tenantId === tenant.id) this.billingAccounts.set({ [tenant.id]: account });
+    } catch {
+      // Keep the dashboard usable while billing details are unavailable.
+    }
   }
   private billingFileLimit(account: BillingAccount): number | null {
     if (typeof account.files_limit === 'number') return account.files_limit;

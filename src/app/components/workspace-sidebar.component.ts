@@ -80,6 +80,8 @@ import { LanguagePickerComponent } from './language-picker.component';
 })
 export class WorkspaceSidebarComponent implements OnChanges {
   @Input() tenant?: TenantItem;
+  @Input() availableWorkspaces?: TenantItem[];
+  @Input() workspaceBilling?: BillingAccount | null;
   readonly auth = inject(AuthService);
   readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
@@ -101,7 +103,8 @@ export class WorkspaceSidebarComponent implements OnChanges {
     if (!tenant) return;
 
     try {
-      const workspaces = await firstValueFrom(this.api.get<TenantItem[]>('/tenants'));
+      const workspaces = this.availableWorkspaces ??
+        await firstValueFrom(this.api.get<TenantItem[]>('/tenants'));
       if (request !== this.workspaceRequest) return;
       this.workspaces.set(workspaces.filter(workspace => workspace.workspace_selectable === true));
       this.needsPersonalWorkspace.set(workspaces.length > 0 && workspaces.every(workspace => workspace.kind === 'business'));
@@ -111,8 +114,10 @@ export class WorkspaceSidebarComponent implements OnChanges {
     if (tenant.role !== 'admin') return;
 
     try {
-      const account = await firstValueFrom(this.api.get<BillingAccount>(`/billing/tenants/${tenant.id}/account`));
-      if (request !== this.workspaceRequest) return;
+      const account = this.workspaceBilling === undefined
+        ? await firstValueFrom(this.api.get<BillingAccount>(`/billing/tenants/${tenant.id}/account`))
+        : this.workspaceBilling;
+      if (!account || request !== this.workspaceRequest) return;
       const paid = account.status === 'active' || account.status === 'past_due';
       this.billingAccount.set(account);
       this.showTeam.set(account.complimentary_lifetime || (paid && ['rubrica_intermediate', 'rubrica_team'].includes(account.current_product_code ?? '')));
