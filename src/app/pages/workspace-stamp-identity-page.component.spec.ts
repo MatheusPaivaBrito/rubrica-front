@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkspaceStampIdentityPageComponent } from './workspace-stamp-identity-page.component';
@@ -37,5 +37,38 @@ describe('workspace visual identity settings', () => {
       });
     }
     expect(page.identity()?.revision).toBe('updated-revision');
+  });
+
+  it('preserves the pending logo and revision after a conflict', async () => {
+    const original = {
+      revision: 'original-revision', customization: null, inherited: true,
+      can_edit: true, can_configure: false, can_restore: false,
+    };
+    const logo = 'data:image/png;base64,fixture';
+    const conflict = { status: 409 };
+    const put = vi.fn(() => throwError(() => conflict));
+    const error = vi.fn();
+    const success = vi.fn();
+    const page = Object.assign(Object.create(WorkspaceStampIdentityPageComponent.prototype), {
+      tenant: signal({ id: 'branch' }),
+      identity: signal(original),
+      draft: signal({ show_logo: true, logo_png_data_url: logo }),
+      busy: signal(false),
+      logoFilename: signal('pending.png'),
+      api: { put },
+      feedback: { error, success },
+    }) as WorkspaceStampIdentityPageComponent;
+
+    await page.save();
+
+    expect(put).toHaveBeenCalledWith('/tenants/branch/stamp-identity/logo', {
+      logo_png_data_url: logo, expected_revision: original.revision,
+    });
+    expect(error).toHaveBeenCalledWith(conflict);
+    expect(success).not.toHaveBeenCalled();
+    expect(page.identity()).toEqual(original);
+    expect(page.draft().logo_png_data_url).toBe(logo);
+    expect(page.logoFilename()).toBe('pending.png');
+    expect(page.busy()).toBe(false);
   });
 });
