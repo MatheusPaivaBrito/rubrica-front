@@ -82,7 +82,14 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
 
   await page.goto('/t/empresa/a/empresa/identity');
   await expect(page.getByRole('heading', { name: 'Identidade visual' })).toBeVisible();
-  await page.getByLabel('Modelo').selectOption('business');
+  const icon = page.locator('app-workspace-sidebar .bi-palette');
+  expect(await icon.evaluate(element => getComputedStyle(element, '::before').content)).toContain('');
+  const preview = page.locator('.identity-stamp');
+  await expect(preview.locator('.identity-stamp-organization')).toContainText('Empresa');
+  await page.locator('.identity-options app-rubrica-select summary').click();
+  await page.getByRole('option', { name: 'Mínimo' }).click();
+  await expect(preview).toHaveClass(/identity-stamp-minimal/);
+  await expect(preview.locator('.identity-stamp-organization')).toHaveCount(0);
   await page.getByLabel('Logo PNG').setInputFiles({
     name: 'logo.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
@@ -91,6 +98,6 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect.poll(() => savedDefault).toMatchObject({
     expected_revision: 'initial-revision',
-    customization: { template: 'business', show_logo: true, logo_png_data_url: expect.stringMatching(/^data:image\/png;base64,/) },
+    customization: { display_variant: 'minimal', show_logo: true, logo_png_data_url: expect.stringMatching(/^data:image\/png;base64,/) },
   });
 });

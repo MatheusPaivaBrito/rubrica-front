@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
+import { RubricaSelectComponent } from '../components/rubrica-select.component';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 import { ApiService } from '../core/api.service';
 import { accountLandingUrl, AuthService } from '../core/auth.service';
@@ -20,10 +21,10 @@ interface WorkspaceStampIdentity {
 }
 
 const copy = {
-  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', remove: 'Remover logo', model: 'Modelo', standard: 'Padrão', business: 'Empresa', representative: 'Representante', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', drawn: 'Exigir assinatura desenhada', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Exemplo de assinatura', readonly: 'A identidade visual é gerenciada pelo administrador.' },
-  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', remove: 'Remove logo', model: 'Template', standard: 'Standard', business: 'Company', representative: 'Representative', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', drawn: 'Require a drawn signature', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Sample signature', readonly: 'An administrator manages the visual identity.' },
-  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', remove: 'Quitar logo', model: 'Modelo', standard: 'Estándar', business: 'Empresa', representative: 'Representante', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', drawn: 'Exigir firma dibujada', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Ejemplo de firma', readonly: 'Un administrador gestiona la identidad visual.' },
-  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', remove: 'ロゴを削除', model: 'テンプレート', standard: '標準', business: '法人', representative: '代表者', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', drawn: '手書き署名を必須にする', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名の例', readonly: '管理者がブランド設定を管理します。' },
+  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', remove: 'Remover logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', drawn: 'Exigir assinatura desenhada', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Data e evidência da assinatura', help: 'Padrão aplicado aos novos rascunhos deste workspace.', fullHelp: 'Exibe o signatário, a identificação da empresa e os dados de assinatura.', minimalHelp: 'Exibe o nome do signatário em um carimbo compacto.', readonly: 'A identidade visual é gerenciada pelo administrador.' },
+  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', remove: 'Remove logo', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', drawn: 'Require a drawn signature', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Signature date and evidence', help: 'Default for new drafts in this workspace.', fullHelp: 'Shows the signer, company details, and signature evidence.', minimalHelp: 'Shows the signer’s name in a compact stamp.', readonly: 'An administrator manages the visual identity.' },
+  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', remove: 'Quitar logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', drawn: 'Exigir firma dibujada', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Fecha y evidencia de la firma', help: 'Estándar para los nuevos borradores de este espacio.', fullHelp: 'Muestra el firmante, los datos de la empresa y la evidencia de firma.', minimalHelp: 'Muestra el nombre del firmante en un sello compacto.', readonly: 'Un administrador gestiona la identidad visual.' },
+  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', remove: 'ロゴを削除', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', drawn: '手書き署名を必須にする', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名日時と証拠情報', help: 'このワークスペースの新しい下書きに適用されます。', fullHelp: '署名者、法人情報、署名の証拠情報を表示します。', minimalHelp: '署名者の名前を小さな印影に表示します。', readonly: '管理者がブランド設定を管理します。' },
 };
 
 const defaults: StampCustomization = {
@@ -33,7 +34,7 @@ const defaults: StampCustomization = {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, WorkspaceSidebarComponent],
+  imports: [FormsModule, RouterLink, WorkspaceSidebarComponent, RubricaSelectComponent],
   template: `
     <main class="workspace-layout">
       <app-workspace-sidebar [tenant]="tenant()" [availableWorkspaces]="workspaces()" />
@@ -42,6 +43,7 @@ const defaults: StampCustomization = {
           <header class="identity-header">
             <p class="eyebrow">{{ workspace.name }}</p>
             <h1>{{ labels().title }}</h1>
+            <p class="muted">{{ labels().help }}</p>
             @if (identity()?.inherited) { <p class="muted">{{ labels().inherited }}</p> }
           </header>
           @if (identity(); as state) {
@@ -62,21 +64,18 @@ const defaults: StampCustomization = {
                     </div>
                     @if (state.can_configure) {
                       <div class="identity-fields">
-                        <label>
-                          <span class="field-label">{{ labels().model }}</span>
-                          <select name="template" [ngModel]="draft().template" [disabled]="busy()" (ngModelChange)="setField('template', $event)">
-                            <option value="standard">{{ labels().standard }}</option>
-                            <option value="business">{{ labels().business }}</option>
-                            <option value="representative">{{ labels().representative }}</option>
-                          </select>
-                        </label>
-                        <label>
+                        <div class="identity-format form-field">
                           <span class="field-label">{{ labels().format }}</span>
-                          <select name="format" [ngModel]="draft().display_variant" [disabled]="busy()" (ngModelChange)="setField('display_variant', $event)">
-                            <option value="full">{{ labels().full }}</option>
-                            <option value="minimal">{{ labels().minimal }}</option>
-                          </select>
-                        </label>
+                          <app-rubrica-select
+                            [ariaLabel]="labels().format"
+                            [value]="draft().display_variant"
+                            [options]="formatOptions()"
+                            [disabled]="busy()"
+                            [fitViewport]="true"
+                            (valueChange)="setFormat($event)"
+                          />
+                          <small class="muted">{{ draft().display_variant === 'minimal' ? labels().minimalHelp : labels().fullHelp }}</small>
+                        </div>
                         <label class="identity-color">
                           <span class="field-label">{{ labels().color }}</span>
                           <input type="color" name="color" [ngModel]="draft().primary_color" [disabled]="busy()" (ngModelChange)="setField('primary_color', $event)" />
@@ -100,18 +99,21 @@ const defaults: StampCustomization = {
               </section>
               <section class="card identity-preview">
                 <h2>{{ labels().preview }}</h2>
-                <div class="identity-stamp" [style.--stamp-color]="draft().primary_color">
+                <div class="identity-stamp" [class.identity-stamp-minimal]="draft().display_variant === 'minimal'" [style.--stamp-color]="draft().primary_color">
+                  <div class="identity-stamp-copy">
+                    <small>{{ labels().signedBy }}</small>
+                    <strong>{{ labels().person }}</strong>
+                    @if (draft().display_variant === 'full') {
+                      <div class="identity-stamp-organization">
+                        <strong>{{ workspace.legal_name || workspace.name }}</strong>
+                        @if (workspace.registration_masked) { <span>CNPJ {{ workspace.registration_masked }}</span> }
+                      </div>
+                      <span class="identity-stamp-evidence">{{ labels().example }}</span>
+                    }
+                  </div>
                   @if (draft().show_logo && draft().logo_png_data_url; as logo) {
                     <img [src]="logo" [alt]="workspace.name" />
                   }
-                  <div>
-                    <small>{{ labels().signedBy }}</small>
-                    <strong>{{ labels().person }}</strong>
-                    @if (draft().display_variant !== 'minimal') {
-                      @if (draft().template !== 'standard') { <span>{{ workspace.legal_name || workspace.name }}</span> }
-                      <span>{{ labels().example }}</span>
-                    }
-                  </div>
                 </div>
               </section>
             </div>
@@ -132,15 +134,21 @@ const defaults: StampCustomization = {
     .identity-options, .identity-preview { min-width: 0; }
     .identity-preview h2 { margin: 0 0 1rem; font-size: 1.05rem; }
     .identity-logo-row, .identity-fields, .identity-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
-    .identity-fields label { flex: 1 1 8rem; }
+    .identity-fields { align-items: start; }
+    .identity-format { flex: 1 1 14rem; min-width: 0; }
+    .identity-color { flex: 0 1 8rem; }
     .identity-logo-row label { flex: 1 1 12rem; min-width: 0; }
     .identity-logo-row input { max-width: 100%; }
     .identity-color input { width: 100%; height: 2.65rem; padding: .25rem; }
     .identity-checkbox { display: flex; align-items: center; gap: .5rem; }
     .identity-checkbox input { width: auto; }
-    .identity-stamp { display: flex; align-items: center; gap: .7rem; padding: .9rem; color: var(--stamp-color); border: 2px solid currentColor; border-radius: .65rem; overflow-wrap: anywhere; }
-    .identity-stamp img { max-width: 5rem; max-height: 3rem; object-fit: contain; }
-    .identity-stamp div { display: grid; gap: .2rem; min-width: 0; }
+    .identity-stamp { display: flex; justify-content: space-between; align-items: end; gap: .7rem; padding: .9rem; color: var(--stamp-color); border: 2px solid currentColor; border-radius: .55rem; overflow-wrap: anywhere; width: 100%; }
+    .identity-stamp-minimal { width: fit-content; max-width: 100%; min-width: min(14rem, 100%); padding: .55rem .75rem; }
+    .identity-stamp img { max-width: min(5rem, 28%); max-height: 3rem; object-fit: contain; }
+    .identity-stamp-minimal img { max-height: 1.6rem; }
+    .identity-stamp-copy, .identity-stamp-organization { display: grid; gap: .18rem; min-width: 0; }
+    .identity-stamp-organization { margin-top: .45rem; font-size: .83rem; }
+    .identity-stamp-evidence { font-size: .75rem; margin-top: .3rem; }
     .identity-stamp small { font-weight: 700; }
     @media (max-width: 820px) { .identity-grid { grid-template-columns: 1fr; } }
   `],
@@ -159,6 +167,17 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly loadError = signal('');
   labels() { return copy[this.i18n.locale()]; }
+
+  formatOptions() {
+    return [
+      { value: 'full', label: this.labels().full },
+      { value: 'minimal', label: this.labels().minimal },
+    ];
+  }
+
+  setFormat(value: string): void {
+    if (value === 'full' || value === 'minimal') this.setField('display_variant', value);
+  }
 
   async ngOnInit(): Promise<void> {
     this.busy.set(true);
