@@ -1,3 +1,4 @@
+import { WorkspaceStampIdentityComponent } from '../components/workspace-stamp-identity.component';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal } from '@angular/core';
@@ -80,6 +81,13 @@ const documentTableColumns = [
   { accessorKey: 'id' },
 ];
 
+interface StampCapabilities {
+  placement: boolean;
+  branding: boolean;
+  manage_branding?: boolean;
+  self_personal_signer?: boolean;
+}
+
 interface SignerRepresentative {
   member_id: string;
   tenant_id: string;
@@ -91,6 +99,7 @@ interface SignerRepresentative {
   standalone: true,
   imports: [
     WorkspaceSidebarComponent,
+    WorkspaceStampIdentityComponent,
     DecimalPipe,
     FormsModule,
     LanguagePickerComponent,
@@ -119,6 +128,11 @@ interface SignerRepresentative {
           @if (loading()) {
             <p class="notice" role="status">{{ i18n.text('workspaceLoading') }}</p>
           } @else {
+            @if (selectedTenant(); as tenant) {
+              @if (tenant.kind === 'business') {
+                <app-workspace-stamp-identity [tenant]="tenant" />
+              }
+            }
             <section class="stats-grid" [attr.aria-label]="i18n.text('overview')">
               <article class="stat-card">
                 <span>{{ i18n.text('documentsPlural') }}</span
@@ -920,12 +934,12 @@ interface SignerRepresentative {
                                   <app-rubrica-select
                                     ariaLabel="Modalidade de assinatura"
                                     [value]="signer.signature_mode || 'serpro_timestamp'"
-                                    [options]="stampSignatureModeOptions()"
+                                    [options]="stampSignatureModeOptions(signer.signature_mode)"
                                     (valueChange)="changeSignerSignatureMode(signer, $event)"
                                   />
                                   @if (customStampPlacementEnabled()) {
                                     <button type="button" class="signer-stamp-button" (click)="openStampEditor(signer.id)">
-                                      <i class="bi bi-bounding-box"></i><span>Organizar carimbo</span>
+                                      <i class="bi bi-bounding-box" aria-hidden="true"></i><span>{{ stampActionLabel() }}</span>
                                     </button>
                                   }
                                 </div>
@@ -957,58 +971,66 @@ interface SignerRepresentative {
                             }}
                           </p>
                         </div>
-                        @if (signerParticipantRole === 'external_signer' && signerContacts().length) {
-                          <div class="contact-picker">
-                            <label
-                              >{{ i18n.text('previousInvitees')
-                              }}<input
-                                [ngModel]="contactSearch()"
-                                (ngModelChange)="contactSearch.set($event)"
-                                (focus)="contactPickerOpen.set(true)"
-                                (blur)="contactPickerOpen.set(false)"
-                                name="contactSearch"
-                                [placeholder]="i18n.text('nameOrEmail')"
-                                autocomplete="off"
-                            /></label>
-                            @if (contactPickerOpen()) {
-                              <div class="contact-options" role="listbox">
-                                @for (contact of filteredContacts(); track contact.email) {
-                                  <button
-                                    type="button"
-                                    role="option"
-                                    [attr.aria-selected]="signerEmail === contact.email"
-                                    (mousedown)="$event.preventDefault()"
-                                    (click)="selectContact(contact)"
-                                  >
-                                    <strong>{{ contact.name }}</strong
-                                    ><span>{{ contact.email }}</span>
-                                  </button>
-                                } @empty {
-                                  <p>{{ i18n.text('noUser') }}</p>
-                                }
-                              </div>
-                            }
-                          </div>
-                        }
                         <form class="form" (ngSubmit)="addSigner()">
                           <div class="form-field">
                             <span class="field-label">{{ participantTypeTitle() }}</span
                             ><app-rubrica-select
+                              menuGroup="signer-picker"
                               [ariaLabel]="participantTypeTitle()"
                               [value]="signerParticipantRole"
                               [options]="participantRoleOptions()"
                               (valueChange)="selectParticipantRole($event)"
                             /><small class="muted">{{ participantTypeHelp() }}</small>
                           </div>
-                          @if (signerParticipantRole === 'company_representative') {
-                            <app-rubrica-select
-                              [ariaLabel]="companyRepresentativeLabel()"
-                              [value]="representativeMemberId"
-                              [options]="representativeOptions()"
-                              [fitViewport]="true"
-                              (valueChange)="representativeMemberId = $event"
-                            />
-                          } @else {
+                          @if (signerParticipantRole === 'external_signer' && stampCapabilities()?.self_personal_signer) {
+                            <button
+                              type="button"
+                              class="button secondary full-width"
+                              [disabled]="submitting() || selfAlreadyAdded()"
+                              (click)="addSigner(true)"
+                            >{{ selfAlreadyAdded() ? selfAlreadyAddedLabel() : myselfLabel() }}</button>
+                          }
+                          <details class="signer-picker" name="signer-picker" #signerPicker>
+                            <summary>
+                              <span>{{ signerPickerLabel() }}</span>
+                              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            </summary>
+                            <div class="signer-picker-body">
+                              <label>
+                                {{ i18n.text('nameOrEmail') }}
+                                <input
+                                  type="search"
+                                  name="signerSearch"
+                                  [ngModel]="contactSearch()"
+                                  (ngModelChange)="searchSignerContacts($event)"
+                                  (keydown.enter)="$event.preventDefault()"
+                                  autocomplete="off"
+                                />
+                              </label>
+                              <div class="signer-picker-options">
+                                @if (signerParticipantRole === 'company_representative') {
+                                  @for (representative of filteredRepresentatives(); track representative.member_id) {
+                                    <button type="button" (click)="selectRepresentative(representative, signerPicker)">
+                                      <strong>{{ signerRepresentativeLabel(representative) }}</strong>
+                                      <span>{{ representative.email }}</span>
+                                    </button>
+                                  } @empty {
+                                    <p role="status">{{ i18n.text('noUser') }}</p>
+                                  }
+                                } @else {
+                                  @for (contact of filteredContacts(); track contact.email) {
+                                    <button type="button" (click)="selectContact(contact, signerPicker)">
+                                      <strong>{{ contact.name }}</strong>
+                                      <span>{{ contact.email }}</span>
+                                    </button>
+                                  } @empty {
+                                    <p role="status">{{ i18n.text('noUser') }}</p>
+                                  }
+                                }
+                              </div>
+                            </div>
+                          </details>
+                          @if (signerParticipantRole === 'external_signer') {
                             <label
                               >{{ i18n.text('name')
                             }}<input
@@ -1287,6 +1309,7 @@ interface SignerRepresentative {
                   <div class="stamp-editor-signer-context">
                     <small>Carimbo de</small><strong>{{ stampSignerName() }}</strong>
                   </div>
+                  @if (canChooseStampFormat()) {
                   <div class="stamp-variant-picker">
                     <span class="field-label">Escolha o carimbo para este signatário</span
                     ><small class="stamp-picker-help"
@@ -1325,6 +1348,7 @@ interface SignerRepresentative {
                       ><small>Assinatura feita à mão na confirmação</small>
                     </button>
                   </div>
+                  }
                   @if (customStampBrandingEnabled()) {
                     <div class="form-field">
                       <span class="field-label">Modelo</span
@@ -1335,6 +1359,8 @@ interface SignerRepresentative {
                         (valueChange)="selectStampTemplate($event)"
                       />
                     </div>
+                  }
+                  @if (canManageStampBranding()) {
                     <div class="stamp-color-field">
                       <span class="field-label">{{ stampColorLabel() }}</span>
                       <app-rubrica-color-picker
@@ -1373,7 +1399,7 @@ interface SignerRepresentative {
                     <button class="button secondary" (click)="replicateStampOnEveryPage()">
                       {{ everyPageLabel() }}
                     </button>
-                    @if (customStampBrandingEnabled()) {
+                    @if (canManageStampBranding()) {
                       <button class="button secondary" (click)="saveTenantStampDefault()">
                         {{ tenantStampDefaultLabel() }}
                       </button>
@@ -1413,7 +1439,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly signerContacts = signal<SignerContact[]>([]);
   readonly signerRepresentatives = signal<SignerRepresentative[]>([]);
   readonly contactSearch = signal('');
-  readonly contactPickerOpen = signal(false);
+  private readonly contactMatches = signal<{ query: string; contacts: SignerContact[] } | null>(null);
+  private contactSearchTimer?: ReturnType<typeof setTimeout>;
+  readonly stampCapabilities = signal<StampCapabilities | null>(null);
   readonly tenants = signal<TenantItem[]>([]);
   readonly billingAccounts = signal<Record<string, BillingAccount>>({});
   readonly selectedDocument = signal<DocumentItem | null>(null);
@@ -1440,7 +1468,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly stampPlacements = signal<StampPosition[]>([]);
   private previewCache: { key: string; data: ArrayBuffer } | null = null;
   stampSignerId = '';
-  stampSignerModes: Record<string, 'serpro_timestamp' | 'serproid'> = {};
+  stampSignerModes: Record<string, SignatureMode> = {};
   stampSignerCustomizations: Record<string, StampCustomization> = {};
   stampVariants: Record<string, 'full' | 'minimal' | 'drawn'> = {};
   stampLogoName = '';
@@ -1604,6 +1632,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     }
   }
   ngOnDestroy(): void {
+    clearTimeout(this.contactSearchTimer);
     this.unlockPageScroll();
   }
   security(): Promise<boolean> {
@@ -1745,20 +1774,52 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const parsed = new URL(storedLink, window.location.origin);
     return `${window.location.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
   }
-  filteredContacts(): SignerContact[] {
-    const query = this.contactSearch().trim().toLowerCase();
-    return this.signerContacts()
-      .filter(
-        (contact) =>
-          !query || contact.name.toLowerCase().includes(query) || contact.email.includes(query),
-      )
-      .slice(0, 8);
+  private matchesSignerSearch(name: string, email: string): boolean {
+    const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    return normalize(`${name} ${email}`).includes(normalize(this.contactSearch().trim()));
   }
-  selectContact(contact: SignerContact): void {
+  searchSignerContacts(value: string): void {
+    clearTimeout(this.contactSearchTimer);
+    this.contactSearch.set(value);
+    this.contactMatches.set(null);
+    const query = value.trim();
+    if (query.length < 2 || this.signerParticipantRole !== 'external_signer') return;
+    const requestId = this.selectedRequest()?.id;
+    const tenant = this.selectedTenant();
+    if (!requestId || !tenant) return;
+    this.contactSearchTimer = setTimeout(async () => {
+      try {
+        const contacts = await firstValueFrom(
+          this.api.get<SignerContact[]>(`/tenants/${tenant.id}/signer-contacts?q=${encodeURIComponent(query)}`),
+        );
+        if (
+          this.selectedRequest()?.id === requestId && this.contactSearch().trim() === query &&
+          this.signerParticipantRole === 'external_signer'
+        ) this.contactMatches.set({ query, contacts });
+      } catch {
+        // Keep the recent contacts available when remote search is unavailable.
+      }
+    }, 250);
+  }
+  filteredContacts(): SignerContact[] {
+    const alreadyAdded = new Set(this.signers().map(signer => signer.email.toLowerCase()));
+    const matches = this.contactMatches();
+    const contacts = matches?.query === this.contactSearch().trim() ? matches.contacts : this.signerContacts();
+    return contacts.filter(contact =>
+      !alreadyAdded.has(contact.email.toLowerCase()) && this.matchesSignerSearch(contact.name, contact.email),
+    );
+  }
+  private closeSignerPicker(picker?: HTMLDetailsElement): void {
+    this.searchSignerContacts('');
+    if (picker) {
+      picker.open = false;
+      picker.querySelector('summary')?.focus();
+    }
+  }
+  selectContact(contact: SignerContact, picker?: HTMLDetailsElement): void {
     this.signerName = contact.name;
     this.signerEmail = contact.email;
-    this.contactSearch.set(`${contact.name} · ${contact.email}`);
-    this.contactPickerOpen.set(false);
+    this.closeSignerPicker(picker);
   }
   qrCodeFilename(): string {
     return `rubrica-assinatura-${this.selectedRequest()?.id ?? 'documento'}.png`;
@@ -1867,21 +1928,45 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (value !== 'external_signer' && value !== 'company_representative') return;
     this.signerParticipantRole = value;
     this.representativeMemberId = '';
+    this.searchSignerContacts('');
   }
-  representativeOptions(): RubricaSelectOption[] {
+  signerRepresentativeLabel(representative: SignerRepresentative): string {
+    if (representative.email.toLowerCase() !== this.auth.context()?.subject.toLowerCase()) return representative.name;
+    return this.myselfLabel();
+  }
+  myselfLabel(): string {
+    return this.localized({ 'pt-BR': 'Eu mesmo', en: 'Myself', es: 'Yo mismo', 'ja-JP': '自分' });
+  }
+  selfAlreadyAdded(): boolean {
+    const email = this.auth.context()?.subject.toLowerCase();
+    return this.signers().some(signer => signer.email.toLowerCase() === email);
+  }
+  selfAlreadyAddedLabel(): string {
+    return this.localized({
+      'pt-BR': 'Você já está na solicitação', en: 'You are already on this request',
+      es: 'Ya estás en esta solicitud', 'ja-JP': 'この依頼に追加済みです',
+    });
+  }
+  filteredRepresentatives(): SignerRepresentative[] {
     const alreadyAdded = new Set(this.signers().map(signer => signer.email.toLowerCase()));
-    const self = this.auth.context()?.subject.toLowerCase();
-    const you = this.localized({ 'pt-BR': 'Eu mesmo', en: 'Myself', es: 'Yo mismo', 'ja-JP': '自分' });
-    const available = this.signerRepresentatives().filter(item => !alreadyAdded.has(item.email.toLowerCase()));
-    const placeholder = available.length
-      ? this.localized({ 'pt-BR': 'Selecione uma pessoa', en: 'Select a person', es: 'Selecciona una persona', 'ja-JP': 'メンバーを選択' })
-      : this.localized({ 'pt-BR': 'Nenhum representante disponível', en: 'No representatives available', es: 'No hay representantes disponibles', 'ja-JP': '選択できる代表者がいません' });
-    return [{ value: '', label: placeholder, disabled: true }, ...available.map(item => ({
-      value: item.member_id,
-      label: item.email.toLowerCase() === self
-        ? `${you} · ${item.email}`
-        : item.name === item.email ? item.email : `${item.name} · ${item.email}`,
-    }))];
+    return this.signerRepresentatives().filter(item =>
+      !alreadyAdded.has(item.email.toLowerCase()) &&
+      this.matchesSignerSearch(`${this.signerRepresentativeLabel(item)} ${item.name}`, item.email),
+    );
+  }
+  selectRepresentative(representative: SignerRepresentative, picker?: HTMLDetailsElement): void {
+    this.representativeMemberId = representative.member_id;
+    this.closeSignerPicker(picker);
+  }
+  signerPickerLabel(): string {
+    if (this.signerParticipantRole === 'external_signer') return this.i18n.text('previousInvitees');
+    const representative = this.selectedRepresentative();
+    return representative
+      ? this.signerRepresentativeLabel(representative)
+      : this.localized({
+          'pt-BR': 'Buscar representante', en: 'Find a representative',
+          es: 'Buscar representante', 'ja-JP': '代表者を検索',
+        });
   }
   private selectedRepresentative(): SignerRepresentative | undefined {
     return this.signerRepresentatives().find(item =>
@@ -2034,6 +2119,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.selectParticipantRole('external_signer');
     this.signerContacts.set([]);
     this.signerRepresentatives.set([]);
+    this.stampCapabilities.set(null);
     this.requestEvidence.set([]);
     this.requestModalOpen.set(true);
     this.syncModalLock();
@@ -2044,6 +2130,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           this.loadSigners(request.id),
           this.loadSignerContacts(request.id),
           this.loadSignerRepresentatives(request.id),
+          this.loadStampCapabilities(request.id),
         ]);
       } else {
         await this.loadSigners(request.id);
@@ -2301,15 +2388,17 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       ? 'A rodada expirada e suas assinaturas permanecerão imutáveis. Uma nova rodada em rascunho será criada.'
       : 'The expired round and its signatures remain immutable. A new draft round will be created.';
   }
-  async addSigner(): Promise<void> {
+  async addSigner(self = false): Promise<void> {
     const request = this.selectedRequest();
-    if (!request || !this.canAddSigner()) return;
+    if (!request || (self ? !this.stampCapabilities()?.self_personal_signer || this.selfAlreadyAdded() : !this.canAddSigner())) return;
     const representative = this.signerParticipantRole === 'company_representative'
       ? this.selectedRepresentative()
       : undefined;
     await this.run(async () => {
       const created = await firstValueFrom(
-        this.api.post<Signer>(`/signature-requests/${request.id}/signers`, {
+        self
+          ? this.api.post<Signer>(`/signature-requests/${request.id}/signers/self`, { preferred_locale: this.signerLocale })
+          : this.api.post<Signer>(`/signature-requests/${request.id}/signers`, {
           name: representative?.name ?? this.signerName.trim(),
           email: representative?.email ?? this.signerEmail.trim().toLowerCase(),
           preferred_locale: this.signerLocale,
@@ -2359,33 +2448,32 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     });
   }
   customStampPlacementEnabled(): boolean {
-    return Boolean(this.billingAccounts()[this.tenantId]?.custom_stamp_placement);
+    return this.stampCapabilities()?.placement === true;
   }
   customStampBrandingEnabled(): boolean {
-    return Boolean(this.billingAccounts()[this.tenantId]?.custom_stamp_branding);
+    return this.stampCapabilities()?.branding === true;
+  }
+  canChooseStampFormat(): boolean {
+    return this.selectedTenant()?.kind !== 'business' || this.customStampBrandingEnabled();
+  }
+  canManageStampBranding(): boolean {
+    return this.stampCapabilities()?.manage_branding === true;
   }
   async openStampEditor(signerId: string): Promise<void> {
     const request = this.selectedRequest();
     if (!request || !this.customStampPlacementEnabled()) return;
     await this.run(async () => {
-      const [configuration, pdf, tenantDefault] = await Promise.all([
+      const [configuration, pdf] = await Promise.all([
         firstValueFrom(
           this.api.get<StampConfiguration>(`/signature-requests/${request.id}/stamp-configuration`),
         ),
         firstValueFrom(this.api.getArrayBuffer(`/documents/${request.document_id}/preview`)),
-        this.customStampBrandingEnabled()
-          ? firstValueFrom(
-              this.api.get<StampCustomization | null>(
-                `/tenants/${this.tenantId}/stamp-customization`,
-              ),
-            ).catch(() => null)
-          : Promise.resolve(null),
       ]);
       this.stampPlacements.set(configuration.placements);
       const legacyCustomization = configuration.customization;
       const signerCustomizations = await Promise.all(this.signers().map(async (signer) => {
         const configured = configuration.signer_customizations?.[signer.id] || legacyCustomization;
-        const base = configured || tenantDefault;
+        const base = configured;
         return [signer.id, {
           template: base?.template || 'standard',
           display_variant: base?.display_variant || 'full',
@@ -2501,7 +2589,11 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       placements: this.stampPlacements(),
       customization: null,
       signer_customizations: this.customStampBrandingEnabled() ? this.stampSignerCustomizations : {},
-      signer_signature_modes: this.stampSignerModes,
+      signer_signature_modes: Object.fromEntries(
+        Object.entries(this.stampSignerModes).filter(
+          (entry): entry is [string, 'serpro_timestamp' | 'serproid'] => entry[1] !== 'evidence',
+        ),
+      ),
     };
     await this.run(async () => {
       await firstValueFrom(
@@ -2514,7 +2606,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     });
   }
   async saveTenantStampDefault(): Promise<void> {
-    if (!this.customStampBrandingEnabled()) return;
+    if (!this.canManageStampBranding()) return;
     await this.run(async () => {
       this.stampCustomization = await firstValueFrom(
         this.api.put<StampCustomization>(
@@ -2625,11 +2717,12 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   stampSignerOptions(): RubricaSelectOption[] {
     return this.signers().map((signer) => ({ value: signer.id, label: signer.name }));
   }
-  stampSignerMode(): 'serpro_timestamp' | 'serproid' {
+  stampSignerMode(): SignatureMode {
     return this.stampSignerModes[this.stampSignerId] || 'serpro_timestamp';
   }
-  stampSignatureModeOptions(): RubricaSelectOption[] {
+  stampSignatureModeOptions(current?: SignatureMode): RubricaSelectOption[] {
     return [
+      ...(current === 'evidence' ? [{ value: 'evidence', label: this.signatureModeLabel('evidence'), disabled: true }] : []),
       { value: 'serpro_timestamp', label: 'Evidências Rúbrica + Carimbo do Tempo' },
       { value: 'serproid', label: 'Evidências Rúbrica + Serpro ID' },
     ];
@@ -2699,6 +2792,11 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           .filter(Boolean)
           .join(' · CNPJ: ')
       : '';
+  }
+  stampActionLabel(): string {
+    return this.customStampBrandingEnabled()
+      ? this.localized({ 'pt-BR': 'Personalizar assinatura', en: 'Customize signature', es: 'Personalizar firma', 'ja-JP': '署名をカスタマイズ' })
+      : this.localized({ 'pt-BR': 'Posicionar carimbo', en: 'Position stamp', es: 'Colocar sello', 'ja-JP': '印影を配置' });
   }
   stampEditorLabel(): string {
     return this.customStampBrandingEnabled()
@@ -2859,7 +2957,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     )[this.i18n.locale()];
   }
   signatureModeLabel(mode: SignatureMode): string {
-    return this.signatureModeOptions(true, true)[mode] ?? mode;
+    return this.signatureModeOptions(mode !== 'evidence', true)[mode] ?? mode;
   }
   requestSignatureModesLabel(): string {
     const modes = [...new Set(this.signers().map((signer) => signer.signature_mode || 'serpro_timestamp'))];
@@ -2978,6 +3076,16 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.signers.set(
       await firstValueFrom(this.api.get<Signer[]>(`/signature-requests/${requestId}/signers`)),
     );
+  }
+  private async loadStampCapabilities(requestId: string): Promise<void> {
+    try {
+      const capabilities = await firstValueFrom(
+        this.api.get<StampCapabilities>(`/signature-requests/${requestId}/stamp-capabilities`),
+      );
+      if (this.selectedRequest()?.id === requestId) this.stampCapabilities.set(capabilities);
+    } catch {
+      // Failed or denied capabilities leave the editor hidden.
+    }
   }
   private async loadSignerRepresentatives(requestId: string): Promise<void> {
     if (this.selectedTenant()?.kind !== 'business') return;

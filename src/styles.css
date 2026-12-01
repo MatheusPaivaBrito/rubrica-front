@@ -248,7 +248,7 @@ input:focus, select:focus { outline: 3px solid rgba(168, 32, 53, .16); border-co
 .signer-details i { margin-right: .16rem; color: #a82035; }
 .signer-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .55rem; margin-top: .7rem; }
 .signer-actions app-rubrica-select { min-width: 0; }
-.signer-stamp-button { display: inline-flex; align-items: center; justify-content: center; gap: .48rem; min-height: 48px; padding: .65rem .85rem; border: 1px solid #dec3c8; border-radius: 10px; color: #7f1b2d; background: #fff8f9; box-shadow: 0 2px 7px rgba(127, 27, 45, .07); font: inherit; font-size: .78rem; font-weight: 800; white-space: nowrap; cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease, transform .15s ease; }
+.signer-stamp-button { display: inline-flex; align-items: center; justify-content: center; gap: .48rem; min-height: 48px; padding: .65rem .85rem; border: 1px solid #dec3c8; border-radius: 10px; color: #7f1b2d; background: #fff8f9; box-shadow: 0 2px 7px rgba(127, 27, 45, .07); font: inherit; font-size: .78rem; font-weight: 800; cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease, transform .15s ease; }
 .signer-stamp-button i { color: #a82035; font-size: 1rem; }
 .signer-stamp-button:hover { border-color: #a82035; background: #fff0f2; box-shadow: 0 5px 14px rgba(127, 27, 45, .12); transform: translateY(-1px); }
 .signer-stamp-button:focus-visible { outline: 3px solid rgba(168, 32, 53, .18); outline-offset: 2px; }
@@ -698,13 +698,16 @@ input:focus, select:focus { outline: 3px solid rgba(168, 32, 53, .16); border-co
 .link-panel small { color: #a82035; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .link-panel span { overflow-wrap: anywhere; color: #175cd3; font-size: .86rem; }
 .signing-qr { display: block; width: 190px; max-width: 100%; margin: .75rem auto; padding: .5rem; border: 1px solid #e4e7ec; border-radius: 12px; background: #fff; }
-.contact-picker { position: relative; display: grid; gap: .4rem; }
-.contact-picker label { display: grid; gap: .35rem; font-weight: 700; }
-.contact-options { position: absolute; z-index: 4; top: calc(100% + .3rem); right: 0; left: 0; overflow: auto; max-height: 240px; padding: .35rem; border: 1px solid #d7dde7; border-radius: 12px; background: #fff; box-shadow: 0 16px 35px rgba(52, 64, 84, .15); }
-.contact-options button { display: grid; gap: .2rem; width: 100%; padding: .7rem .8rem; border: 0; border-radius: 9px; background: transparent; text-align: left; cursor: pointer; }
-.contact-options button:hover,.contact-options button:focus-visible { background: #fff2f3; outline: none; }
-.contact-options span { color: #667085; font-size: .84rem; }
-.contact-options p { margin: 0; padding: .8rem; color: #667085; font-size: .9rem; text-align: center; }
+.signer-picker { min-width: 0; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+.signer-picker summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 42px; padding: .55rem .72rem; cursor: pointer; list-style: none; }
+.signer-picker summary::-webkit-details-marker { display: none; }
+.signer-picker[open] summary i { transform: rotate(180deg); }
+.signer-picker-body { display: grid; gap: .45rem; padding: .65rem; border-top: 1px solid #e5eaf1; }
+.signer-picker-options { max-height: 13rem; overflow: auto; }
+.signer-picker-options button { display: grid; gap: .15rem; width: 100%; padding: .55rem .65rem; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.signer-picker-options button:hover, .signer-picker-options button:focus-visible { background: #fff2f3; }
+.signer-picker-options span, .signer-picker-options p { color: #667085; font-size: .84rem; }
+.signer-picker-options p { margin: 0; padding: .55rem .65rem; }
 .pdf-backdrop { z-index: 1100; }
 .evidence-dialog { width: min(620px, calc(100% - 2rem)) !important; border-radius: 18px !important; }
 .evidence-copy { color: #475467; text-align: left; line-height: 1.5; }

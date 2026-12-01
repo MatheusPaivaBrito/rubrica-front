@@ -49,6 +49,8 @@ describe('saving member permissions', () => {
       draftRole: signal<TenantMember['role']>('auditor'),
       draftScope: signal<'all' | 'own'>('all'),
       draftCompanyOnly: signal(true),
+      draftStampAccess: signal<NonNullable<TenantMember["stamp_access"]>>("placement"),
+      draftBranchLogo: signal(false),
       permissionsSaved: signal(false),
       permissionError: signal(''),
       saving: signal(false),
@@ -74,7 +76,7 @@ describe('saving member permissions', () => {
     await save();
     expect(patch).toHaveBeenCalledTimes(2);
     expect(patch).toHaveBeenLastCalledWith('/tenants/workspace-a/team/member/role', {
-      role: 'auditor', document_scope: 'all', sign_company_only: true,
+      role: 'auditor', document_scope: 'all', sign_company_only: true, stamp_access: undefined, edit_branch_logo: undefined,
     });
     expect(state.team()).toBe(updated);
     expect(state.permissionsSaved()).toBe(true);
@@ -87,8 +89,18 @@ describe('saving member permissions', () => {
     state.draftRole.set('admin');
     await save();
     expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', {
-      role: 'admin', document_scope: undefined, sign_company_only: undefined,
+      role: 'admin', document_scope: undefined, sign_company_only: undefined, stamp_access: undefined, edit_branch_logo: undefined,
     });
+  });
+
+  it('delegates branch logo editing independently from the auditor role', async () => {
+    const { state, patch, save } = editor();
+    state.team.set({ ...state.team(), organization_root: false });
+    state.draftBranchLogo.set(true);
+    await save();
+    expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
+      role: 'auditor', edit_branch_logo: true, stamp_access: undefined,
+    }));
   });
 
   it('sends no request for unchanged permissions', async () => {

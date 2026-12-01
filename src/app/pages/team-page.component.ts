@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import type { StampAccess } from '../core/models';
 import { ApiService } from '../core/api.service';
 import { AuthService, tenantDashboardUrl } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
@@ -261,6 +262,21 @@ interface BranchReview {
                             {{ companyOnlyLabel() }}
                           </label><small class="muted">{{ permissionHelp('sign') }}</small>
                       }
+                      @if (tenant()?.kind === 'business' && draftRole() === 'member') {
+                        <div class="form-field">
+                          <span class="field-label">{{ stampAccessLabel() }}</span>
+                          <app-rubrica-select [ariaLabel]="stampAccessLabel()" [disabled]="saving()"
+                            [value]="draftStampAccess()" [options]="stampAccessOptions()"
+                            (valueChange)="setDraftStampAccess($event)" />
+                        </div>
+                      }
+                      @if (tenant()?.kind === 'business' && team()?.organization_root === false && draftRole() !== 'admin') {
+                        <label class="team-seat-option team-company-option">
+                          <input class="team-checkbox" type="checkbox" [checked]="draftBranchLogo()" [disabled]="saving()"
+                            (change)="setDraftBranchLogo($event)" />
+                          {{ branchLogoPermissionLabel() }}
+                        </label>
+                      }
                       @if (member.role !== 'admin') {
                         <div class="team-member-actions">
                           @if (member.status === 'offboarded') {
@@ -308,6 +324,8 @@ export class TeamPageComponent implements OnInit {
   readonly draftRole = signal<TenantMember['role']>('member');
   readonly draftScope = signal<DocumentScope | 'legacy'>('own');
   readonly draftCompanyOnly = signal(false);
+  readonly draftStampAccess = signal<StampAccess>('placement');
+  readonly draftBranchLogo = signal(false);
   readonly permissionsSaved = signal(false);
   readonly permissionError = signal('');
   openPermissions(memberId: string): void {
@@ -316,6 +334,8 @@ export class TeamPageComponent implements OnInit {
     this.draftRole.set(member.role);
     this.draftScope.set(member.document_scope ?? 'own');
     this.draftCompanyOnly.set(member.sign_company_only ?? false);
+    this.draftStampAccess.set(member.stamp_access ?? 'placement');
+    this.draftBranchLogo.set(member.edit_branch_logo ?? false);
     this.permissionsSaved.set(false);
     this.permissionError.set('');
     this.expandedMember.set(memberId);
@@ -691,9 +711,32 @@ export class TeamPageComponent implements OnInit {
     this.draftCompanyOnly.set((event.target as HTMLInputElement).checked);
     this.permissionsSaved.set(false);
   }
+  stampAccessLabel(): string {
+    return this.local({ 'pt-BR': 'Carimbo da assinatura', en: 'Signature stamp', es: 'Sello de firma', 'ja-JP': '署名印影' });
+  }
+  branchLogoPermissionLabel(): string {
+    return this.local({ 'pt-BR': 'Pode editar a logo desta filial', en: 'Can edit this branch logo', es: 'Puede editar el logo de esta sucursal', 'ja-JP': 'この支店のロゴを編集できる' });
+  }
+  stampAccessOptions() {
+    return [
+      { value: 'default', label: this.local({ 'pt-BR': 'Usar padrão da empresa', en: 'Use company defaults', es: 'Usar el estándar de la empresa', 'ja-JP': '会社の既定を使用' }) },
+      { value: 'placement', label: this.local({ 'pt-BR': 'Posicionar carimbo', en: 'Position stamp', es: 'Colocar sello', 'ja-JP': '印影を配置' }) },
+      { value: 'configure', label: this.local({ 'pt-BR': 'Configurar por solicitação', en: 'Configure per request', es: 'Configurar por solicitud', 'ja-JP': '依頼ごとに設定' }) },
+    ];
+  }
+  setDraftStampAccess(value: string): void {
+    if (value !== 'default' && value !== 'placement' && value !== 'configure') return;
+    this.draftStampAccess.set(value);
+    this.permissionsSaved.set(false);
+  }
+  setDraftBranchLogo(event: Event): void {
+    this.draftBranchLogo.set((event.target as HTMLInputElement).checked);
+    this.permissionsSaved.set(false);
+  }
   permissionsDirty(member: TenantMember): boolean {
     return this.draftRole() !== member.role || (this.draftRole() !== 'admin' && (
-      this.draftScope() !== (member.document_scope ?? 'own') || this.draftCompanyOnly() !== (member.sign_company_only ?? false)
+      this.draftScope() !== (member.document_scope ?? 'own') || this.draftCompanyOnly() !== (member.sign_company_only ?? false) ||
+      this.draftStampAccess() !== (member.stamp_access ?? 'placement') || this.draftBranchLogo() !== (member.edit_branch_logo ?? false)
     ));
   }
   savePermissionsLabel(): string {
@@ -725,6 +768,8 @@ export class TeamPageComponent implements OnInit {
       const result = await firstValueFrom(this.api.patch<TenantTeam>(`/tenants/${tenant.id}/team/${member.id}/role`, {
         role,
         document_scope: role !== 'admin' && scope !== 'legacy' && scope !== (member.document_scope ?? 'own') ? scope : undefined,
+        stamp_access: role === 'member' && tenant.kind === 'business' && this.draftStampAccess() !== (member.stamp_access ?? 'placement') ? this.draftStampAccess() : undefined,
+        edit_branch_logo: role !== 'admin' && tenant.kind === 'business' && this.team()?.organization_root === false && this.draftBranchLogo() !== (member.edit_branch_logo ?? false) ? this.draftBranchLogo() : undefined,
         sign_company_only: role !== 'admin' && tenant.kind === 'business' && companyOnly !== (member.sign_company_only ?? false) ? companyOnly : undefined,
       }));
       this.team.set(result);

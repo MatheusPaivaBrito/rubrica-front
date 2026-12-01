@@ -11,6 +11,8 @@ function fixture() {
   const post = vi.fn(() => of({ identity_document_type: 'BR_CPF' }));
   const component = Object.assign(Object.create(DashboardPageComponent.prototype), {
     signerRepresentatives: signal([representative]),
+    signerContacts: signal([external]),
+    stampCapabilities: signal<{ placement: boolean; branding: boolean; self_personal_signer?: boolean } | null>(null),
     signers: signal<{ email: string }[]>([]),
     signerLocale: 'pt-BR',
     signerName: '',
@@ -18,34 +20,68 @@ function fixture() {
     signerParticipantRole: 'external_signer',
     representativeMemberId: '',
     contactSearch: signal(''),
-    contactPickerOpen: signal(false),
+    contactMatches: signal(null),
     auth: { context: () => ({ subject: representative.email }) },
     i18n: { locale: () => 'pt-BR' },
     selectedRequest: () => ({ id: 'draft' }),
     api: { post, get: () => of({ id: 'draft' }) },
     run: async (work: () => Promise<void>) => work(),
-    loadSigners: async () => {},
-    loadSignerContacts: async () => {},
-    updateRequest: () => {},
+    loadSigners: vi.fn().mockResolvedValue(undefined),
+    loadSignerContacts: vi.fn().mockResolvedValue(undefined),
+    updateRequest: vi.fn(),
   }) as DashboardPageComponent;
   return { component, post };
 }
 
 describe('seleção de signatários no dashboard', () => {
-  it('identifica o próprio membro e esconde quem já foi adicionado', () => {
+  it('identifica o próprio membro, filtra por nome e e-mail e esconde quem já foi adicionado', () => {
     const { component } = fixture();
-    expect(component.representativeOptions()[1]).toEqual({
-      value: representative.member_id, label: `Eu mesmo · ${representative.email}`,
-    });
+    expect(component.signerRepresentativeLabel(representative)).toBe('Eu mesmo');
+    for (const query of ['eu mesmo', 'representante', 'MEMBER@']) {
+      component.contactSearch.set(query);
+      expect(component.filteredRepresentatives()).toEqual([representative]);
+    }
     component.signers.set([{ email: representative.email }] as ReturnType<typeof component.signers>);
-    expect(component.representativeOptions()).toHaveLength(1);
+    expect(component.filteredRepresentatives()).toEqual([]);
+  });
+
+  it('filtra contatos por nome sem acentos e por e-mail sem distinguir maiúsculas', () => {
+    const { component } = fixture();
+    component.signerContacts.set([{ ...external, name: 'Érica' }]);
+    for (const query of ['erica', 'CLIENT@']) {
+      component.contactSearch.set(query);
+      expect(component.filteredContacts()).toHaveLength(1);
+    }
+    component.contactSearch.set('outro');
+    expect(component.filteredContacts()).toEqual([]);
+  });
+
+  it('mostra o botão de assinatura segundo as permissões do rascunho', () => {
+    const { component } = fixture();
+    expect(component.customStampPlacementEnabled()).toBe(false);
+    component.stampCapabilities.set({ placement: true, branding: false });
+    expect(component.customStampPlacementEnabled()).toBe(true);
+    expect(component.stampActionLabel()).toBe('Posicionar carimbo');
+    component.stampCapabilities.set({ placement: true, branding: true });
+    expect(component.stampActionLabel()).toBe('Personalizar assinatura');
+  });
+
+  it('adiciona a conta autenticada sem mandar nome ou e-mail e desabilita a repetição', async () => {
+    const { component, post } = fixture();
+    component.stampCapabilities.set({ placement: false, branding: false, self_personal_signer: true });
+    await component.addSigner(true);
+    expect(post).toHaveBeenCalledWith('/signature-requests/draft/signers/self', { preferred_locale: 'pt-BR' });
+    component.signers.set([{ email: representative.email }] as ReturnType<typeof component.signers>);
+    expect(component.selfAlreadyAdded()).toBe(true);
+    await component.addSigner(true);
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it('usa o vínculo da conta para adicionar representante sem digitar nome ou e-mail', async () => {
     const { component, post } = fixture();
     component.selectParticipantRole('company_representative');
     expect(component.canAddSigner()).toBe(false);
-    component.representativeMemberId = representative.member_id;
+    component.selectRepresentative(representative);
     expect(component.canAddSigner()).toBe(true);
     await component.addSigner();
     expect(post).toHaveBeenCalledWith('/signature-requests/draft/signers', expect.objectContaining({
