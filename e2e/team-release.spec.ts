@@ -58,6 +58,14 @@ test('enviar convite para a filial e salvar permissões sem alterar os assentos'
   await page.getByRole('button', { name: /Sede de teste.*membros/ }).click();
   await page.getByRole('button', { name: 'Permissões' }).click();
   const permissions = page.getByRole('dialog');
+  const stampPermissions = permissions.getByRole('group', { name: 'Carimbo da assinatura' });
+  const placement = stampPermissions.getByRole('checkbox', { name: 'Posicionar carimbos no PDF' });
+  const format = stampPermissions.getByRole('checkbox', { name: /Escolher formato/ });
+  await expect(placement).toBeVisible();
+  await expect(format).toBeVisible();
+  await placement.uncheck();
+  await format.check();
+  await expect(placement).toBeChecked();
   await permissions.locator('summary').filter({ hasText: 'Membro' }).click();
   await permissions.getByRole('option', { name: 'Auditor' }).click();
   await permissions.locator('summary').filter({ hasText: 'Somente próprios' }).click();

@@ -114,7 +114,7 @@ describe('saving member permissions', () => {
     TeamPageComponent.prototype.toggleStampPermission.call(component, 'configure', {
       target: { checked: true },
     } as unknown as Event);
-    expect(TeamPageComponent.prototype.selectedStampPermissionsCount.call(component)).toBe(3);
+    expect(state.draftStampAccess()).toBe('configure');
     await save();
     expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
       stamp_access: 'configure', edit_branch_logo: true,

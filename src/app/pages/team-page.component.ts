@@ -65,6 +65,9 @@ interface BranchReview {
       .team-member-settings { grid-template-columns: minmax(0, 1fr); }
     }
     .team-member-settings .form-field small { line-height: 1.4; }
+    .team-stamp-permissions { min-width: 0; margin: 0; padding: .65rem .8rem .8rem; border: 1px solid #e6ecf3; border-radius: .65rem; }
+    .team-stamp-permissions legend { width: auto; margin: 0; padding: 0 .25rem; float: none; }
+    .team-stamp-permissions > div { display: grid; gap: .65rem; }
     .team-member-actions { border-top: 1px solid #e6ecf3; padding-top: .85rem; }
     .team-member-actions p { margin: .35rem 0 0; }
     .team-member-actions { display: flex; flex-wrap: wrap; gap: .5rem; grid-column: 1 / -1; }
@@ -263,21 +266,18 @@ interface BranchReview {
                           </label><small class="muted">{{ permissionHelp('sign') }}</small>
                       }
                       @if (tenant()?.kind === 'business' && (draftRole() === 'member' || (draftRole() === 'auditor' && team()?.organization_root === false))) {
-                        <details class="signer-picker">
-                          <summary>
-                            <span>{{ stampAccessLabel() }}</span>
-                            <span class="badge">{{ selectedStampPermissionsCount() }}</span>
-                          </summary>
-                          <div class="signer-picker-body">
+                        <fieldset class="team-stamp-permissions" [disabled]="saving()">
+                          <legend class="field-label">{{ stampAccessLabel() }}</legend>
+                          <div>
                             @if (draftRole() === 'member') {
                               <label class="team-seat-option">
                                 <input class="team-checkbox" type="checkbox" [checked]="draftStampAccess() !== 'default'"
-                                  [disabled]="saving()" (change)="toggleStampPermission('placement', $event)" />
+                                  (change)="toggleStampPermission('placement', $event)" />
                                 {{ stampPermissionLabel('placement') }}
                               </label>
                               <label class="team-seat-option">
                                 <input class="team-checkbox" type="checkbox" [checked]="draftStampAccess() === 'configure'"
-                                  [disabled]="saving()" (change)="toggleStampPermission('configure', $event)" />
+                                  (change)="toggleStampPermission('configure', $event)" />
                                 {{ stampPermissionLabel('configure') }}
                               </label>
                             }
@@ -289,7 +289,7 @@ interface BranchReview {
                               </label>
                             }
                           </div>
-                        </details>
+                        </fieldset>
                       }
                       @if (member.role !== 'admin') {
                         <div class="team-member-actions">
@@ -735,11 +735,6 @@ export class TeamPageComponent implements OnInit {
     return permission === 'placement'
       ? this.local({ 'pt-BR': 'Posicionar carimbos no PDF', en: 'Position stamps on the PDF', es: 'Colocar sellos en el PDF', 'ja-JP': 'PDFに印影を配置' })
       : this.local({ 'pt-BR': 'Escolher formato ou exigir assinatura desenhada', en: 'Choose a format or require a drawn signature', es: 'Elegir formato o exigir firma dibujada', 'ja-JP': '形式を選択または手書き署名を必須にする' });
-  }
-  selectedStampPermissionsCount(): number {
-    const level = this.draftStampAccess();
-    const stamp = this.draftRole() !== 'member' || level === 'default' ? 0 : level === 'placement' ? 1 : 2;
-    return stamp + Number(this.team()?.organization_root === false && this.draftBranchLogo());
   }
   toggleStampPermission(permission: 'placement' | 'configure', event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
