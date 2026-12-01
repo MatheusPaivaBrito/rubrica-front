@@ -13,6 +13,12 @@
   },
   "private": true,
   "packageManager": "npm@12.0.2",
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "esbuild": false,
+    "lmdb": false,
+    "msgpackr-extract": false
+  },
   "dependencies": {
     "@angular/common": "^22.1.5",
     "@angular/compiler": "^22.1.5",
