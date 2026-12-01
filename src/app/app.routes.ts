@@ -30,6 +30,7 @@ export const routes: Routes = [
   { path: 'plan', loadComponent: () => import('./pages/billing-page.component').then(module => module.BillingPageComponent) },
   { path: 'a/:accountSlug/plan', loadComponent: () => import('./pages/billing-page.component').then(module => module.BillingPageComponent) },
   { path: 't/:tenantSlug/a/:accountSlug/plan', loadComponent: () => import('./pages/billing-page.component').then(module => module.BillingPageComponent) },
+  { path: 't/:tenantSlug/a/:accountSlug/identity', loadComponent: () => import('./pages/workspace-stamp-identity-page.component').then(module => module.WorkspaceStampIdentityPageComponent) },
   { path: 'signing/:token', loadComponent: () => import('./pages/signing-page.component').then(module => module.SigningPageComponent) },
   { path: '**', redirectTo: '' },
 ];

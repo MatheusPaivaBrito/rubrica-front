@@ -1,4 +1,3 @@
-import { WorkspaceStampIdentityComponent } from '../components/workspace-stamp-identity.component';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal } from '@angular/core';
@@ -99,7 +98,6 @@ interface SignerRepresentative {
   standalone: true,
   imports: [
     WorkspaceSidebarComponent,
-    WorkspaceStampIdentityComponent,
     DecimalPipe,
     FormsModule,
     LanguagePickerComponent,
@@ -128,11 +126,6 @@ interface SignerRepresentative {
           @if (loading()) {
             <p class="notice" role="status">{{ i18n.text('workspaceLoading') }}</p>
           } @else {
-            @if (selectedTenant(); as tenant) {
-              @if (tenant.kind === 'business') {
-                <app-workspace-stamp-identity [tenant]="tenant" />
-              }
-            }
             <section class="stats-grid" [attr.aria-label]="i18n.text('overview')">
               <article class="stat-card">
                 <span>{{ i18n.text('documentsPlural') }}</span
@@ -1399,11 +1392,6 @@ interface SignerRepresentative {
                     <button class="button secondary" (click)="replicateStampOnEveryPage()">
                       {{ everyPageLabel() }}
                     </button>
-                    @if (canManageStampBranding()) {
-                      <button class="button secondary" (click)="saveTenantStampDefault()">
-                        {{ tenantStampDefaultLabel() }}
-                      </button>
-                    }
                     <button class="button" (click)="saveStampConfiguration()">
                       {{ i18n.text('save') }}
                     </button>
@@ -2605,23 +2593,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       this.closeStampEditor();
     });
   }
-  async saveTenantStampDefault(): Promise<void> {
-    if (!this.canManageStampBranding()) return;
-    await this.run(async () => {
-      this.stampCustomization = await firstValueFrom(
-        this.api.put<StampCustomization>(
-          `/tenants/${this.tenantId}/stamp-customization`,
-          this.stampCustomization,
-        ),
-      );
-      await Swal.fire({
-        icon: 'success',
-        title: this.tenantStampDefaultSavedLabel(),
-        timer: 1400,
-        showConfirmButton: false,
-      });
-    });
-  }
   async selectStampLogo(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -2823,16 +2794,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   representativeLabel(): string {
     return this.i18n.locale() === 'pt-BR' ? 'Representante' : 'Representative';
-  }
-  tenantStampDefaultLabel(): string {
-    return this.i18n.locale() === 'pt-BR'
-      ? 'Salvar identidade visual da empresa'
-      : 'Save company visual identity';
-  }
-  tenantStampDefaultSavedLabel(): string {
-    return this.i18n.locale() === 'pt-BR'
-      ? 'Identidade visual da empresa salva'
-      : 'Company visual identity saved';
   }
   async openRequest(): Promise<void> {
     const request = this.selectedRequest();

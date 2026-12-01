@@ -1,0 +1,260 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+
+import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
+import { ApiService } from '../core/api.service';
+import { accountLandingUrl, AuthService } from '../core/auth.service';
+import { FeedbackService } from '../core/feedback.service';
+import { I18nService } from '../core/i18n.service';
+import { StampCustomization, TenantItem } from '../core/models';
+
+interface WorkspaceStampIdentity {
+  revision: string;
+  customization: StampCustomization | null;
+  inherited: boolean;
+  can_edit: boolean;
+  can_configure: boolean;
+  can_restore: boolean;
+}
+
+const copy = {
+  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', remove: 'Remover logo', model: 'Modelo', standard: 'Padrão', business: 'Empresa', representative: 'Representante', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', drawn: 'Exigir assinatura desenhada', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Exemplo de assinatura', readonly: 'A identidade visual é gerenciada pelo administrador.' },
+  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', remove: 'Remove logo', model: 'Template', standard: 'Standard', business: 'Company', representative: 'Representative', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', drawn: 'Require a drawn signature', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Sample signature', readonly: 'An administrator manages the visual identity.' },
+  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', remove: 'Quitar logo', model: 'Modelo', standard: 'Estándar', business: 'Empresa', representative: 'Representante', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', drawn: 'Exigir firma dibujada', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Ejemplo de firma', readonly: 'Un administrador gestiona la identidad visual.' },
+  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', remove: 'ロゴを削除', model: 'テンプレート', standard: '標準', business: '法人', representative: '代表者', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', drawn: '手書き署名を必須にする', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名の例', readonly: '管理者がブランド設定を管理します。' },
+};
+
+const defaults: StampCustomization = {
+  template: 'standard', display_variant: 'full', primary_color: '#187A66',
+  show_logo: false, logo_png_data_url: null, require_drawn_signature: false,
+};
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, RouterLink, WorkspaceSidebarComponent],
+  template: `
+    <main class="workspace-layout">
+      <app-workspace-sidebar [tenant]="tenant()" [availableWorkspaces]="workspaces()" />
+      <section class="container dashboard-container identity-page">
+        @if (tenant(); as workspace) {
+          <header class="identity-header">
+            <p class="eyebrow">{{ workspace.name }}</p>
+            <h1>{{ labels().title }}</h1>
+            @if (identity()?.inherited) { <p class="muted">{{ labels().inherited }}</p> }
+          </header>
+          @if (identity(); as state) {
+            <div class="identity-grid">
+              <section class="card identity-options">
+                @if (state.can_edit) {
+                  <form class="form" (ngSubmit)="save()">
+                    <div class="identity-logo-row">
+                      <label>
+                        <span class="field-label">{{ labels().logo }}</span>
+                        <input type="file" accept="image/png,.png" [disabled]="busy()" (change)="selectLogo($event)" />
+                      </label>
+                      @if (state.can_configure && draft().show_logo) {
+                        <button type="button" class="button secondary compact" [disabled]="busy()" (click)="removeLogo()">
+                          {{ labels().remove }}
+                        </button>
+                      }
+                    </div>
+                    @if (state.can_configure) {
+                      <div class="identity-fields">
+                        <label>
+                          <span class="field-label">{{ labels().model }}</span>
+                          <select name="template" [ngModel]="draft().template" [disabled]="busy()" (ngModelChange)="setField('template', $event)">
+                            <option value="standard">{{ labels().standard }}</option>
+                            <option value="business">{{ labels().business }}</option>
+                            <option value="representative">{{ labels().representative }}</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span class="field-label">{{ labels().format }}</span>
+                          <select name="format" [ngModel]="draft().display_variant" [disabled]="busy()" (ngModelChange)="setField('display_variant', $event)">
+                            <option value="full">{{ labels().full }}</option>
+                            <option value="minimal">{{ labels().minimal }}</option>
+                          </select>
+                        </label>
+                        <label class="identity-color">
+                          <span class="field-label">{{ labels().color }}</span>
+                          <input type="color" name="color" [ngModel]="draft().primary_color" [disabled]="busy()" (ngModelChange)="setField('primary_color', $event)" />
+                        </label>
+                      </div>
+                      <label class="identity-checkbox">
+                        <input type="checkbox" name="drawn" [ngModel]="draft().require_drawn_signature" [disabled]="busy()" (ngModelChange)="setField('require_drawn_signature', $event)" />
+                        {{ labels().drawn }}
+                      </label>
+                    }
+                    <div class="identity-actions">
+                      <button type="submit" class="button" [disabled]="busy() || !dirty()">{{ i18n.text('save') }}</button>
+                      @if (state.can_restore) {
+                        <button type="button" class="button secondary" [disabled]="busy()" (click)="restore()">{{ labels().restore }}</button>
+                      }
+                    </div>
+                  </form>
+                } @else {
+                  <p class="muted">{{ labels().readonly }}</p>
+                }
+              </section>
+              <section class="card identity-preview">
+                <h2>{{ labels().preview }}</h2>
+                <div class="identity-stamp" [style.--stamp-color]="draft().primary_color">
+                  @if (draft().show_logo && draft().logo_png_data_url; as logo) {
+                    <img [src]="logo" [alt]="workspace.name" />
+                  }
+                  <div>
+                    <small>{{ labels().signedBy }}</small>
+                    <strong>{{ labels().person }}</strong>
+                    @if (draft().display_variant !== 'minimal') {
+                      @if (draft().template !== 'standard') { <span>{{ workspace.legal_name || workspace.name }}</span> }
+                      <span>{{ labels().example }}</span>
+                    }
+                  </div>
+                </div>
+              </section>
+            </div>
+          }
+        }
+        @if (busy() && !identity()) { <p class="notice" role="status">{{ i18n.text('workspaceLoading') }}</p> }
+        @if (loadError()) {
+          <p class="notice warning" role="alert">{{ loadError() }}</p>
+          <a class="button secondary" routerLink="/dashboard">{{ i18n.text('back') }}</a>
+        }
+      </section>
+    </main>
+  `,
+  styles: [`
+    .identity-header { margin-bottom: 1.25rem; }
+    .identity-header h1 { margin-block: .25rem .5rem; }
+    .identity-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 1rem; align-items: start; }
+    .identity-options, .identity-preview { min-width: 0; }
+    .identity-preview h2 { margin: 0 0 1rem; font-size: 1.05rem; }
+    .identity-logo-row, .identity-fields, .identity-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+    .identity-fields label { flex: 1 1 8rem; }
+    .identity-logo-row label { flex: 1 1 12rem; min-width: 0; }
+    .identity-logo-row input { max-width: 100%; }
+    .identity-color input { width: 100%; height: 2.65rem; padding: .25rem; }
+    .identity-checkbox { display: flex; align-items: center; gap: .5rem; }
+    .identity-checkbox input { width: auto; }
+    .identity-stamp { display: flex; align-items: center; gap: .7rem; padding: .9rem; color: var(--stamp-color); border: 2px solid currentColor; border-radius: .65rem; overflow-wrap: anywhere; }
+    .identity-stamp img { max-width: 5rem; max-height: 3rem; object-fit: contain; }
+    .identity-stamp div { display: grid; gap: .2rem; min-width: 0; }
+    .identity-stamp small { font-weight: 700; }
+    @media (max-width: 820px) { .identity-grid { grid-template-columns: 1fr; } }
+  `],
+})
+export class WorkspaceStampIdentityPageComponent implements OnInit {
+  readonly i18n = inject(I18nService);
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly feedback = inject(FeedbackService);
+  readonly tenant = signal<TenantItem | undefined>(undefined);
+  readonly workspaces = signal<TenantItem[]>([]);
+  readonly identity = signal<WorkspaceStampIdentity | null>(null);
+  readonly draft = signal<StampCustomization>({ ...defaults });
+  readonly busy = signal(false);
+  readonly loadError = signal('');
+  labels() { return copy[this.i18n.locale()]; }
+
+  async ngOnInit(): Promise<void> {
+    this.busy.set(true);
+    const context = await this.auth.restore();
+    if (!context) {
+      await this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
+      return;
+    }
+    if (context.mfa_setup_required) {
+      await this.router.navigate(['/security']);
+      return;
+    }
+    try {
+      const workspaces = await firstValueFrom(this.api.get<TenantItem[]>('/tenants'));
+      const params = this.route.snapshot.paramMap;
+      const workspace = workspaces.find(item => item.kind === 'business' && item.slug === params.get('tenantSlug'));
+      if (!workspace || params.get('accountSlug') !== context.account_public_slug) {
+        await this.router.navigateByUrl(accountLandingUrl(workspaces, context.account_public_slug), { replaceUrl: true });
+        return;
+      }
+      this.workspaces.set(workspaces);
+      this.tenant.set(workspace);
+      this.apply(await firstValueFrom(this.api.get<WorkspaceStampIdentity>(this.path(workspace.id))));
+    } catch (error) {
+      this.loadError.set(this.feedback.message(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  setField<K extends keyof StampCustomization>(key: K, value: StampCustomization[K]): void {
+    this.draft.update(current => ({ ...current, [key]: value }));
+  }
+
+  dirty(): boolean {
+    return JSON.stringify(this.draft()) !== JSON.stringify({ ...defaults, ...this.identity()?.customization });
+  }
+
+  async selectLogo(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.type !== 'image/png' || file.size > 256_000) {
+      await this.feedback.warning(this.labels().badFile);
+      return;
+    }
+    try {
+      const image = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      this.draft.update(current => ({ ...current, show_logo: true, logo_png_data_url: image }));
+    } catch (error) {
+      await this.feedback.error(error);
+    }
+  }
+
+  removeLogo(): void {
+    this.draft.update(current => ({ ...current, show_logo: false, logo_png_data_url: null }));
+  }
+
+  async save(restore = false): Promise<void> {
+    const workspace = this.tenant();
+    const identity = this.identity();
+    if (!workspace || !identity?.can_edit || this.busy() || (!restore && !this.dirty())) return;
+    if (restore && !identity.can_restore) return;
+    const path = this.path(workspace.id);
+    const draft = this.draft();
+    this.busy.set(true);
+    try {
+      if (restore) {
+        await firstValueFrom(this.api.delete(`${path}/logo?expected_revision=${identity.revision}`));
+        this.apply(await firstValueFrom(this.api.get<WorkspaceStampIdentity>(path)));
+      } else {
+        const result = identity.can_configure
+          ? await firstValueFrom(this.api.put<WorkspaceStampIdentity>(path, { customization: draft, expected_revision: identity.revision }))
+          : await firstValueFrom(this.api.put<WorkspaceStampIdentity>(`${path}/logo`, { logo_png_data_url: draft.logo_png_data_url, expected_revision: identity.revision }));
+        this.apply(result);
+      }
+      await this.feedback.success(this.labels().saved);
+    } catch (error) {
+      await this.feedback.error(error);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  restore(): Promise<void> { return this.save(true); }
+
+  private path(id: string): string { return `/tenants/${id}/stamp-identity`; }
+
+  private apply(identity: WorkspaceStampIdentity): void {
+    this.identity.set(identity);
+    this.draft.set({ ...defaults, ...identity.customization });
+  }
+}

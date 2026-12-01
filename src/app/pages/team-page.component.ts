@@ -262,20 +262,34 @@ interface BranchReview {
                             {{ companyOnlyLabel() }}
                           </label><small class="muted">{{ permissionHelp('sign') }}</small>
                       }
-                      @if (tenant()?.kind === 'business' && draftRole() === 'member') {
-                        <div class="form-field">
-                          <span class="field-label">{{ stampAccessLabel() }}</span>
-                          <app-rubrica-select [ariaLabel]="stampAccessLabel()" [disabled]="saving()"
-                            [value]="draftStampAccess()" [options]="stampAccessOptions()"
-                            (valueChange)="setDraftStampAccess($event)" />
-                        </div>
-                      }
-                      @if (tenant()?.kind === 'business' && team()?.organization_root === false && draftRole() !== 'admin') {
-                        <label class="team-seat-option team-company-option">
-                          <input class="team-checkbox" type="checkbox" [checked]="draftBranchLogo()" [disabled]="saving()"
-                            (change)="setDraftBranchLogo($event)" />
-                          {{ branchLogoPermissionLabel() }}
-                        </label>
+                      @if (tenant()?.kind === 'business' && (draftRole() === 'member' || (draftRole() === 'auditor' && team()?.organization_root === false))) {
+                        <details class="signer-picker">
+                          <summary>
+                            <span>{{ stampAccessLabel() }}</span>
+                            <span class="badge">{{ selectedStampPermissionsCount() }}</span>
+                          </summary>
+                          <div class="signer-picker-body">
+                            @if (draftRole() === 'member') {
+                              <label class="team-seat-option">
+                                <input class="team-checkbox" type="checkbox" [checked]="draftStampAccess() !== 'default'"
+                                  [disabled]="saving()" (change)="toggleStampPermission('placement', $event)" />
+                                {{ stampPermissionLabel('placement') }}
+                              </label>
+                              <label class="team-seat-option">
+                                <input class="team-checkbox" type="checkbox" [checked]="draftStampAccess() === 'configure'"
+                                  [disabled]="saving()" (change)="toggleStampPermission('configure', $event)" />
+                                {{ stampPermissionLabel('configure') }}
+                              </label>
+                            }
+                            @if (team()?.organization_root === false) {
+                              <label class="team-seat-option">
+                                <input class="team-checkbox" type="checkbox" [checked]="draftBranchLogo()" [disabled]="saving()"
+                                  (change)="setDraftBranchLogo($event)" />
+                                {{ branchLogoPermissionLabel() }}
+                              </label>
+                            }
+                          </div>
+                        </details>
                       }
                       @if (member.role !== 'admin') {
                         <div class="team-member-actions">
@@ -717,16 +731,24 @@ export class TeamPageComponent implements OnInit {
   branchLogoPermissionLabel(): string {
     return this.local({ 'pt-BR': 'Pode editar a logo desta filial', en: 'Can edit this branch logo', es: 'Puede editar el logo de esta sucursal', 'ja-JP': 'この支店のロゴを編集できる' });
   }
-  stampAccessOptions() {
-    return [
-      { value: 'default', label: this.local({ 'pt-BR': 'Usar padrão da empresa', en: 'Use company defaults', es: 'Usar el estándar de la empresa', 'ja-JP': '会社の既定を使用' }) },
-      { value: 'placement', label: this.local({ 'pt-BR': 'Posicionar carimbo', en: 'Position stamp', es: 'Colocar sello', 'ja-JP': '印影を配置' }) },
-      { value: 'configure', label: this.local({ 'pt-BR': 'Configurar por solicitação', en: 'Configure per request', es: 'Configurar por solicitud', 'ja-JP': '依頼ごとに設定' }) },
-    ];
+  stampPermissionLabel(permission: 'placement' | 'configure'): string {
+    return permission === 'placement'
+      ? this.local({ 'pt-BR': 'Posicionar carimbos no PDF', en: 'Position stamps on the PDF', es: 'Colocar sellos en el PDF', 'ja-JP': 'PDFに印影を配置' })
+      : this.local({ 'pt-BR': 'Escolher formato ou exigir assinatura desenhada', en: 'Choose a format or require a drawn signature', es: 'Elegir formato o exigir firma dibujada', 'ja-JP': '形式を選択または手書き署名を必須にする' });
   }
-  setDraftStampAccess(value: string): void {
-    if (value !== 'default' && value !== 'placement' && value !== 'configure') return;
-    this.draftStampAccess.set(value);
+  selectedStampPermissionsCount(): number {
+    const level = this.draftStampAccess();
+    const stamp = this.draftRole() !== 'member' || level === 'default' ? 0 : level === 'placement' ? 1 : 2;
+    return stamp + Number(this.team()?.organization_root === false && this.draftBranchLogo());
+  }
+  toggleStampPermission(permission: 'placement' | 'configure', event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (permission === 'placement') {
+      if (!checked) this.draftStampAccess.set('default');
+      else if (this.draftStampAccess() === 'default') this.draftStampAccess.set('placement');
+    } else {
+      this.draftStampAccess.set(checked ? 'configure' : 'placement');
+    }
     this.permissionsSaved.set(false);
   }
   setDraftBranchLogo(event: Event): void {

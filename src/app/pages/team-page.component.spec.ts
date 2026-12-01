@@ -103,6 +103,24 @@ describe('saving member permissions', () => {
     }));
   });
 
+  it('combines formatting, placement and branch logo permissions', async () => {
+    const { state, patch, save } = editor();
+    state.team.set({ ...state.team(), organization_root: false });
+    state.draftRole.set('member');
+    state.draftStampAccess.set('default');
+    state.draftBranchLogo.set(true);
+    const component = state as unknown as TeamPageComponent;
+
+    TeamPageComponent.prototype.toggleStampPermission.call(component, 'configure', {
+      target: { checked: true },
+    } as unknown as Event);
+    expect(TeamPageComponent.prototype.selectedStampPermissionsCount.call(component)).toBe(3);
+    await save();
+    expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
+      stamp_access: 'configure', edit_branch_logo: true,
+    }));
+  });
+
   it('sends no request for unchanged permissions', async () => {
     const { state, patch, save } = editor();
     state.draftRole.set('member');

@@ -54,6 +54,9 @@ import { LanguagePickerComponent } from './language-picker.component';
             @if (settingsOpen() || settingsActive()) {
               <div class="sidebar-settings-menu">
                 @if (tenant.role === 'admin') { <a [routerLink]="url('plan')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-credit-card" aria-hidden="true"></i><span>{{ i18n.text('billing') }}</span></a> }
+                @if (tenant.kind === 'business') {
+                  <a [routerLink]="url('identity')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-palette" aria-hidden="true"></i><span>{{ stampIdentityLabel() }}</span></a>
+                }
                 <button type="button" class="sidebar-action" [class.selected]="securityActive()" (click)="security()"><i class="bi bi-shield-lock" aria-hidden="true"></i><span>{{ i18n.text('dashboardSecurity') }}</span></button>
                 @if (workspaces().length > 1) {
                   <div class="sidebar-settings-workspace">
@@ -152,14 +155,15 @@ export class WorkspaceSidebarComponent implements OnChanges {
   closeMobile() { this.mobileOpen.set(false); }
   toggleSettings() { this.settingsOpen.update((open) => !open); }
   @HostListener('document:keydown.escape') onEscape() { this.closeMobile(); }
-  url(page: 'dashboard' | 'team' | 'plan'): string {
+  url(page: 'dashboard' | 'team' | 'plan' | 'identity'): string {
     const slug = this.auth.context()?.account_public_slug;
     return this.tenant && slug ? tenantDashboardUrl(this.tenant, slug).replace(/dashboard$/, page) : `/${page}`;
   }
   security() { this.closeMobile(); return this.router.navigate(['/security']); }
-  settingsActive() { return this.router.url.includes('/plan') || this.securityActive(); }
+  settingsActive() { return this.router.url.includes('/plan') || this.router.url.split('?')[0].endsWith('/identity') || this.securityActive(); }
   securityActive() { return this.router.url.startsWith('/security'); }
   settingsLabel(): string { return ({ 'pt-BR':'Configurações', en:'Settings', es:'Configuración', 'ja-JP':'設定' })[this.i18n.locale()]; }
+  stampIdentityLabel(): string { return ({ 'pt-BR':'Identidade visual', en:'Visual identity', es:'Identidad visual', 'ja-JP':'ブランド設定' })[this.i18n.locale()]; }
   async logout() { this.closeMobile(); await this.auth.logout(); await this.router.navigate(['/login']); }
   companyLabel(): string { return ({ 'pt-BR':'Empresa', en:'Company', es:'Empresa', 'ja-JP':'法人' })[this.i18n.locale()]; }
   legalNameLabel(): string { return ({ 'pt-BR':'Razão social', en:'Legal name', es:'Razón social', 'ja-JP':'法人名' })[this.i18n.locale()]; }
