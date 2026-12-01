@@ -20,6 +20,7 @@ describe('workspace visual identity settings', () => {
       identity: signal(original),
       draft: signal(draft),
       busy: signal(false),
+      logoFilename: signal(''),
       i18n: { locale: () => 'pt-BR' },
       api: { put },
       feedback: { success: vi.fn(), error: vi.fn() },

@@ -63,6 +63,14 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
 
   await page.goto('/t/empresa/a/empresa/dashboard');
   await expect(page.getByText('Contrato empresarial', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: /Enviar PDF/ }).click();
+  const pdfZone = page.locator('.app-modal app-file-dropzone .dropzone');
+  const chooser = page.waitForEvent('filechooser');
+  await pdfZone.click();
+  await (await chooser).setFiles({ name: 'teste.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect(pdfZone).toContainText('teste.pdf');
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+
   const mobileSummary = page.locator('.request-mobile-summary:visible');
   if (await mobileSummary.count()) await mobileSummary.click();
   await page.getByRole('button', { name: /detalhes/i }).click();
@@ -94,10 +102,23 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await page.getByRole('option', { name: 'Mínimo' }).click();
   await expect(preview).toHaveClass(/identity-stamp-minimal/);
   await expect(preview.locator('.identity-stamp-organization')).toHaveCount(0);
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
   await page.getByLabel('Logo PNG').setInputFiles({
-    name: 'logo.png', mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+    name: 'escolhida.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   });
+  const dropzone = page.locator('.identity-logo-row .dropzone');
+  await expect(dropzone).toContainText('escolhida.png');
+  const dataTransfer = await page.evaluateHandle(encoded => {
+    const transfer = new DataTransfer();
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    transfer.items.add(new File([bytes], 'arrastada.png', { type: 'image/png' }));
+    return transfer;
+  }, png);
+  await dropzone.dispatchEvent('dragover', { dataTransfer });
+  await expect(dropzone).toHaveClass(/dragging/);
+  await dropzone.dispatchEvent('drop', { dataTransfer });
+  await expect(dropzone).toContainText('arrastada.png');
+  await expect(dropzone).not.toHaveClass(/dragging/);
   await expect(page.locator('.identity-stamp img')).toBeVisible();
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect.poll(() => savedDefault).toMatchObject({

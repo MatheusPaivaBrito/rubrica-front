@@ -42,6 +42,7 @@ import { evidenceDownloadLabel, evidenceReportHtml } from '../core/evidence-repo
 import { I18nService, Locale } from '../core/i18n.service';
 import { detectClientPlatform, pdfUploadHelp } from '../core/pdf-upload-help';
 import { LanguagePickerComponent } from '../components/language-picker.component';
+import { FileDropzoneComponent } from '../components/file-dropzone.component';
 import { PdfStampViewerComponent } from '../components/pdf-stamp-viewer.component';
 import { DateFilterComponent } from '../components/date-filter.component';
 import {
@@ -102,6 +103,7 @@ interface SignerRepresentative {
     FormsModule,
     LanguagePickerComponent,
     PdfStampViewerComponent,
+    FileDropzoneComponent,
     DateFilterComponent,
     RubricaSelectComponent,
     RubricaColorPickerComponent,
@@ -726,32 +728,22 @@ interface SignerRepresentative {
                 <label
                   >{{ i18n.text('title') }}
                   <input name="title" [(ngModel)]="title" required /></label
-                ><input
-                  #filePicker
-                  class="sr-only"
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  (change)="selectFile($event)"
-                />
-                <div
-                  class="dropzone"
-                  [class.has-file]="file"
-                  (click)="filePicker.click()"
-                  (dragover)="$event.preventDefault()"
-                  (drop)="dropFile($event)"
                 >
-                  <span class="dropzone-icon">⇧</span>
+                <app-file-dropzone
+                  [label]="i18n.text('uploadFile')"
+                  accept="application/pdf,.pdf"
+                  [hasFile]="!!file"
+                  [disabled]="submitting()"
+                  (fileSelected)="setFile($event)"
+                >
                   @if (file) {
-                    <strong>{{ file.name }}</strong
-                    ><small
-                      >{{ file.size / 1024 / 1024 | number: '1.0-2' }} MB ·
-                      {{ i18n.text('clickChange') }}</small
-                    >
+                    <strong>{{ file.name }}</strong>
+                    <small>{{ file.size / 1024 / 1024 | number: '1.0-2' }} MB · {{ i18n.text('clickChange') }}</small>
                   } @else {
-                    <strong>{{ i18n.text('dragPdf') }}</strong
-                    ><small>{{ i18n.text('chooseFile') }}</small>
+                    <strong>{{ i18n.text('dragPdf') }}</strong>
+                    <small>{{ i18n.text('chooseFile') }}</small>
                   }
-                </div>
+                </app-file-dropzone>
                 <footer class="modal-footer">
                   <button type="button" class="button secondary" (click)="closeUploadModal()">
                     {{ i18n.text('cancel') }}</button
@@ -1367,24 +1359,17 @@ interface SignerRepresentative {
                       />
                     </div>
                     <div class="stamp-logo-field">
-                      <span class="field-label">Logo PNG</span
-                      ><input
-                        #stampLogoPicker
-                        class="sr-only"
-                        type="file"
+                      <span class="field-label">Logo PNG</span>
+                      <app-file-dropzone
+                        label="Logo PNG"
                         accept="image/png,.png"
-                        (change)="selectStampLogo($event)"
-                      /><button
-                        type="button"
-                        class="stamp-logo-button"
-                        (click)="stampLogoPicker.click()"
+                        [hasFile]="stampCustomization.show_logo"
+                        [disabled]="submitting()"
+                        (fileSelected)="selectStampLogo($event)"
                       >
-                        <i class="bi bi-upload"></i
-                        ><span
-                          ><strong>{{ stampLogoName || 'Selecionar logo' }}</strong
-                          ><small>PNG · máximo 256 KB · 2048 × 2048 px</small></span
-                        >
-                      </button>
+                        <strong>{{ stampLogoName || 'Arraste a logo PNG' }}</strong>
+                        <small>{{ i18n.text('chooseFile') }} · até 256 KB</small>
+                      </app-file-dropzone>
                       @if (stampCustomization.show_logo) {
                         <button type="button" class="button secondary compact" (click)="removeStampLogo()">
                           <i class="bi bi-x-circle"></i><span>Assinar sem logo</span>
@@ -2088,13 +2073,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.requestModalOpen.set(false);
     this.syncModalLock();
   }
-  selectFile(event: Event): void {
-    this.setFile((event.target as HTMLInputElement).files?.item(0) ?? null);
-  }
-  dropFile(event: DragEvent): void {
-    event.preventDefault();
-    this.setFile(event.dataTransfer?.files.item(0) ?? null);
-  }
   prepareRequest(document: DocumentItem): void {
     this.selectedDocument.set(document);
     this.expiresAt = dateTime.localInputAfterDays(3);
@@ -2601,11 +2579,8 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       this.closeStampEditor();
     });
   }
-  async selectStampLogo(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file || file.type !== 'image/png' || file.size > 256_000) {
-      input.value = '';
+  async selectStampLogo(file: File): Promise<void> {
+    if (file.type !== 'image/png' || file.size > 256_000) {
       await this.feedback.warning('Selecione um PNG válido de até 256 KB.');
       return;
     }
@@ -2618,7 +2593,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       bytes.length >= pngEnd.length &&
       pngEnd.every((value, index) => bytes[bytes.length - pngEnd.length + index] === value);
     if (!validHeader || !validEnd) {
-      input.value = '';
       await this.feedback.warning('O arquivo não contém uma imagem PNG segura.');
       return;
     }
@@ -2629,7 +2603,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         bitmap.width <= 2048 && bitmap.height <= 2048 && bitmap.width * bitmap.height <= 4_000_000;
       if (!validDimensions) throw new Error('invalid dimensions');
     } catch {
-      input.value = '';
       await this.feedback.warning('PNG inválido ou maior que 2048 × 2048 pixels.');
       return;
     }
@@ -3202,7 +3175,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       confirmButtonColor: '#a82035',
     });
   }
-  private setFile(file: File | null): void {
+  setFile(file: File | null): void {
     if (!file) return;
     if ([...file.name].length > 120) {
       void this.feedback.warning(
