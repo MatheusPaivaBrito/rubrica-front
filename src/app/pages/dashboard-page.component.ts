@@ -1435,6 +1435,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly uploadModalOpen = signal(false);
   readonly requestCreateModalOpen = signal(false);
   readonly requestModalOpen = signal(false);
+  private requestDetailsRun: symbol | null = null;
   readonly stampEditorOpen = signal(false);
   readonly stampMobileControlsOpen = signal(false);
   readonly stampPdfFitMode = signal<'page' | 'width'>('page');
@@ -1610,6 +1611,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     }
   }
   ngOnDestroy(): void {
+    this.requestDetailsRun = null;
     clearTimeout(this.contactSearchTimer);
     this.unlockPageScroll();
   }
@@ -1763,6 +1765,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const query = value.trim();
     if (query.length < 2 || this.signerParticipantRole !== 'external_signer') return;
     const requestId = this.selectedRequest()?.id;
+    const run = this.requestDetailsRun;
     const tenant = this.selectedTenant();
     if (!requestId || !tenant) return;
     this.contactSearchTimer = setTimeout(async () => {
@@ -1771,7 +1774,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           this.api.get<SignerContact[]>(`/tenants/${tenant.id}/signer-contacts?q=${encodeURIComponent(query)}`),
         );
         if (
-          this.selectedRequest()?.id === requestId && this.contactSearch().trim() === query &&
+          this.isCurrentRequestDetails(requestId, run) && this.contactSearch().trim() === query &&
           this.signerParticipantRole === 'external_signer'
         ) this.contactMatches.set({ query, contacts });
       } catch {
@@ -2070,6 +2073,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.syncModalLock();
   }
   closeRequestModal(): void {
+    this.requestDetailsRun = null;
+    clearTimeout(this.contactSearchTimer);
+    this.detailsLoading.set(false);
     this.requestModalOpen.set(false);
     this.syncModalLock();
   }
@@ -2080,7 +2086,10 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.syncModalLock();
   }
   async openRequestDetails(request: SignatureRequest): Promise<void> {
+    const run = Symbol();
+    this.requestDetailsRun = run;
     this.selectedRequest.set(request);
+    this.signers.set([]);
     this.selectedDocument.set(null);
     this.requestQrCode.set('');
     this.contactSearch.set('');
@@ -2106,12 +2115,20 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       } else {
         await this.loadSigners(request.id);
       }
-      if (this.isAdmin() && request.status !== 'draft') await this.loadAdminRequestDetails(request);
+      if (this.isCurrentRequestDetails(request.id, run) && this.isAdmin() && request.status !== 'draft') {
+        await this.loadAdminRequestDetails(request);
+      }
     } catch (error) {
-      await this.feedback.error(error, this.i18n.text('detailsLoadFailed'));
+      if (this.isCurrentRequestDetails(request.id, run)) {
+        await this.feedback.error(error, this.i18n.text('detailsLoadFailed'));
+      }
     } finally {
-      this.detailsLoading.set(false);
+      if (this.isCurrentRequestDetails(request.id, run)) this.detailsLoading.set(false);
     }
+  }
+
+  private isCurrentRequestDetails(requestId: string, run: symbol | null): boolean {
+    return run === this.requestDetailsRun && this.selectedRequest()?.id === requestId;
   }
 
   async preview(document: DocumentItem): Promise<void> {
@@ -2134,6 +2151,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const request = this.selectedRequest();
     const document = this.documents().find((item) => item.id === request?.document_id);
     if (!request || !document) return;
+    const run = this.requestDetailsRun;
     await this.run(async () => {
       const cacheKey = `signed:${request.id}:${request.signed_count}`;
       const data = this.previewCache?.key === cacheKey
@@ -2141,6 +2159,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         : await firstValueFrom(
             this.api.getArrayBuffer(`/signature-requests/${request.id}/signed-document`),
           );
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
       if (!data.byteLength) throw new Error('Signed document preview is empty');
       this.previewCache = { key: cacheKey, data };
       this.previewHeading.set(this.i18n.text('stampedPdf'));
@@ -2362,6 +2381,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   async addSigner(self = false): Promise<void> {
     const request = this.selectedRequest();
     if (!request || (self ? !this.stampCapabilities()?.self_personal_signer || this.selfAlreadyAdded() : !this.canAddSigner())) return;
+    const run = this.requestDetailsRun;
     const representative = this.signerParticipantRole === 'company_representative'
       ? this.selectedRepresentative()
       : undefined;
@@ -2378,12 +2398,14 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           representative_member_id: representative?.member_id ?? null,
         }),
       );
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
       this.signerName = '';
       this.signerEmail = '';
       this.signerLocale = this.i18n.locale();
       this.selectParticipantRole('external_signer');
       this.contactSearch.set('');
       await Promise.all([this.loadSigners(request.id), this.loadSignerContacts(request.id)]);
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
       if (!['BR_CPF', 'BR_CNPJ'].includes(created.identity_document_type || '')) {
         if (created.identity_account_status === 'active') {
           await Swal.fire({
@@ -2405,17 +2427,20 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
             cancelButtonText: this.i18n.text('cancel'),
             confirmButtonColor: '#a82035',
           });
-          if (invite.isConfirmed) {
+          if (invite.isConfirmed && this.isCurrentRequestDetails(request.id, run)) {
             await firstValueFrom(this.api.post(`/signature-requests/${request.id}/signers/${created.id}/account-invitation`, {}));
             await this.loadSigners(request.id);
-            await this.feedback.success(`Convite enviado para ${created.email}.`);
+            if (this.isCurrentRequestDetails(request.id, run)) {
+              await this.feedback.success(`Convite enviado para ${created.email}.`);
+            }
           }
         }
       }
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
       const refreshed = await firstValueFrom(
         this.api.get<SignatureRequest>(`/signature-requests/${request.id}`),
       );
-      this.updateRequest(refreshed);
+      if (this.isCurrentRequestDetails(request.id, run)) this.updateRequest(refreshed);
     });
   }
   customStampPlacementEnabled(): boolean {
@@ -2433,17 +2458,20 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   async openStampEditor(signerId: string): Promise<void> {
     const request = this.selectedRequest();
     if (!request || !this.customStampPlacementEnabled()) return;
+    const run = this.requestDetailsRun;
     await this.run(async () => {
       const [configuration, pdf] = await Promise.all([
         firstValueFrom(
           this.api.get<StampConfiguration>(`/signature-requests/${request.id}/stamp-configuration`),
         ),
-        firstValueFrom(this.api.getArrayBuffer(`/documents/${request.document_id}/preview`)),
+        firstValueFrom(this.api.getArrayBuffer(`/documents/${request.document_id}/preview?version=${request.document_version}`)),
       ]);
-      this.stampPlacements.set(configuration.placements);
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
       const legacyCustomization = configuration.customization;
-      this.stampWorkspaceRequiresDrawing = legacyCustomization?.require_drawn_signature === true;
-      const signerCustomizations = await Promise.all(this.signers().map(async (signer) => {
+      const requiresDrawing = legacyCustomization?.require_drawn_signature === true;
+      const signers = this.signers();
+      const canManageBranding = this.canManageStampBranding();
+      const signerCustomizations = await Promise.all(signers.map(async (signer) => {
         const base = configuration.signer_customizations?.[signer.id] || legacyCustomization;
         const logo = base?.logo_png_data_url ?? null;
         return [signer.id, {
@@ -2451,15 +2479,18 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           display_variant: base?.display_variant || 'full',
           primary_color: base?.primary_color || '#187A66',
           show_logo: base?.show_logo || false,
-          logo_png_data_url: base?.show_logo && this.canManageStampBranding()
+          logo_png_data_url: base?.show_logo && canManageBranding
             ? await this.normalizeStampLogoDataUrl(logo)
             : logo,
-          require_drawn_signature: this.stampWorkspaceRequiresDrawing || base?.require_drawn_signature === true,
+          require_drawn_signature: requiresDrawing || base?.require_drawn_signature === true,
         } satisfies StampCustomization] as const;
       }));
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
+      this.stampPlacements.set(configuration.placements);
+      this.stampWorkspaceRequiresDrawing = requiresDrawing;
       this.stampSignerCustomizations = Object.fromEntries(signerCustomizations);
       this.stampSignerModes = Object.fromEntries(
-        this.signers().map((signer) => [
+        signers.map((signer) => [
           signer.id,
           configuration.signer_signature_modes?.[signer.id] ||
             signer.signature_mode ||
@@ -2467,14 +2498,14 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         ]),
       );
       this.stampVariants = Object.fromEntries(
-        this.signers().map((signer) => [
+        signers.map((signer) => [
           signer.id,
           configuration.placements.find((item) => item.signer_id === signer.id)?.display_variant ||
             this.stampSignerCustomizations[signer.id]?.display_variant ||
             'full',
         ]),
       );
-      this.stampSignerId = this.signers().some((signer) => signer.id === signerId) ? signerId : this.signers()[0]?.id || '';
+      this.stampSignerId = signers.some((signer) => signer.id === signerId) ? signerId : signers[0]?.id || '';
       this.stampCustomization = this.stampSignerCustomizations[this.stampSignerId] || this.emptyStampCustomization();
       this.stampEditorPdf.set(pdf);
       this.stampEditorOpen.set(true);
@@ -3007,7 +3038,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
 
   private updateRequest(request: SignatureRequest): void {
     this.requests.update((items) => items.map((item) => (item.id === request.id ? request : item)));
-    this.selectedRequest.set(request);
+    if (this.selectedRequest()?.id === request.id) this.selectedRequest.set(request);
   }
   private removeDeletedDocument(documentId: string): void {
     this.documents.update((items) => items.filter((item) => item.id !== documentId));
@@ -3033,34 +3064,37 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     );
   }
   private async loadSigners(requestId: string): Promise<void> {
-    this.signers.set(
-      await firstValueFrom(this.api.get<Signer[]>(`/signature-requests/${requestId}/signers`)),
-    );
+    const run = this.requestDetailsRun;
+    const signers = await firstValueFrom(this.api.get<Signer[]>(`/signature-requests/${requestId}/signers`));
+    if (this.isCurrentRequestDetails(requestId, run)) this.signers.set(signers);
   }
   private async loadStampCapabilities(requestId: string): Promise<void> {
+    const run = this.requestDetailsRun;
     try {
       const capabilities = await firstValueFrom(
         this.api.get<StampCapabilities>(`/signature-requests/${requestId}/stamp-capabilities`),
       );
-      if (this.selectedRequest()?.id === requestId) this.stampCapabilities.set(capabilities);
+      if (this.isCurrentRequestDetails(requestId, run)) this.stampCapabilities.set(capabilities);
     } catch {
       // Failed or denied capabilities leave the editor hidden.
     }
   }
   private async loadSignerRepresentatives(requestId: string): Promise<void> {
+    const run = this.requestDetailsRun;
     if (this.selectedTenant()?.kind !== 'business') return;
     const representatives = await firstValueFrom(
       this.api.get<SignerRepresentative[]>(`/signature-requests/${requestId}/representatives`),
     );
-    if (this.selectedRequest()?.id === requestId) this.signerRepresentatives.set(representatives);
+    if (this.isCurrentRequestDetails(requestId, run)) this.signerRepresentatives.set(representatives);
   }
   private async loadSignerContacts(requestId: string): Promise<void> {
+    const run = this.requestDetailsRun;
     const tenant = this.selectedTenant();
     if (!tenant) return;
     const contacts = await firstValueFrom(
       this.api.get<SignerContact[]>(`/tenants/${tenant.id}/signer-contacts`),
     );
-    if (this.selectedRequest()?.id === requestId) this.signerContacts.set(contacts);
+    if (this.isCurrentRequestDetails(requestId, run)) this.signerContacts.set(contacts);
   }
   private async loadBilling(tenant: TenantItem): Promise<void> {
     if (tenant.role !== 'admin') return;
@@ -3082,19 +3116,25 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     return null;
   }
   private async loadAdminRequestDetails(request: SignatureRequest): Promise<void> {
+    const run = this.requestDetailsRun;
     const [link, evidence] = await Promise.allSettled([
       firstValueFrom(this.api.get<SigningLink>(`/signature-requests/${request.id}/signing-link`)),
       firstValueFrom(
         this.api.get<SignatureEvidence[]>(`/signature-requests/${request.id}/evidence`),
       ),
     ]);
-    if (link.status === 'fulfilled')
-      await this.storeSigningLink(request.id, link.value.signing_url);
+    if (!this.isCurrentRequestDetails(request.id, run)) return;
     if (evidence.status === 'fulfilled') this.requestEvidence.set(evidence.value);
+    if (link.status === 'fulfilled') await this.storeSigningLink(request.id, link.value.signing_url);
   }
   private async storeSigningLink(requestId: string, url: string): Promise<void> {
+    const run = this.requestDetailsRun;
+    if (!this.isCurrentRequestDetails(requestId, run)) return;
     this.requestLinks.update((items) => ({ ...items, [requestId]: url }));
-    this.requestQrCode.set(await QRCode.toDataURL(url, { width: 220, margin: 2 }));
+    const qrCode = await QRCode.toDataURL(url, { width: 220, margin: 2 });
+    if (this.isCurrentRequestDetails(requestId, run) && this.requestLinks()[requestId] === url) {
+      this.requestQrCode.set(qrCode);
+    }
   }
   private syncModalLock(): void {
     if (

@@ -57,7 +57,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18080/ >/dev/null
-          npm run test:e2e -- --project=pc --project=android-novo -g 'mostra a bandeira|exibe arquivo|configura posições|enviar convite'
+          npm run test:e2e -- --project=pc --project=android-novo -g 'mostra a bandeira|exibe arquivo|configura posições|enviar convite|retorno do Stripe'
 
       - name: Build production Docker image
         run: docker build --file Dockerfile.prod --tag rubrica-web:ci .

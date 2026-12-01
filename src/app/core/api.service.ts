@@ -11,7 +11,7 @@ export class ApiService {
   post<T>(path: string, body: unknown) { return this.http.post<T>(path, body); }
   put<T>(path: string, body: unknown) { return this.http.put<T>(path, body); }
   patch<T>(path: string, body: unknown) { return this.http.patch<T>(path, body); }
-  delete(path: string) { return this.http.delete(path); }
+  delete<T = unknown>(path: string) { return this.http.delete<T>(path); }
   deleteWithBody<T>(path: string, body: unknown) { return this.http.delete<T>(path, { body }); }
 
   postFile<T>(path: string, content: ArrayBuffer, contentType: string, parameters: Record<string, string>) {

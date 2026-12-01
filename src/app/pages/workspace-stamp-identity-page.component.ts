@@ -228,21 +228,26 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
   }
 
   async selectLogo(file: File): Promise<void> {
+    if (this.busy()) return;
     if (file.type !== 'image/png' || file.size > 256_000) {
       await this.feedback.warning(this.labels().badFile);
       return;
     }
+    this.busy.set(true);
     try {
       const image = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
         reader.onerror = () => reject(reader.error);
+        reader.onabort = () => reject(new Error('Logo read aborted'));
         reader.readAsDataURL(file);
       });
       this.logoFilename.set(file.name);
       this.draft.update(current => ({ ...current, show_logo: true, logo_png_data_url: image }));
     } catch (error) {
       await this.feedback.error(error);
+    } finally {
+      this.busy.set(false);
     }
   }
 
@@ -261,8 +266,10 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
     this.busy.set(true);
     try {
       if (restore) {
-        await firstValueFrom(this.api.delete(`${path}/logo?expected_revision=${identity.revision}`));
-        this.apply(await firstValueFrom(this.api.get<WorkspaceStampIdentity>(path)));
+        const restored = await firstValueFrom(
+          this.api.delete<WorkspaceStampIdentity>(`${path}/logo?expected_revision=${identity.revision}`),
+        );
+        this.apply(restored);
       } else {
         const result = identity.can_configure
           ? await firstValueFrom(this.api.put<WorkspaceStampIdentity>(path, { customization: draft, expected_revision: identity.revision }))

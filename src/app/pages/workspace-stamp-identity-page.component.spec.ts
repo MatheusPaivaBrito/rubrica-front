@@ -71,4 +71,65 @@ describe('workspace visual identity settings', () => {
     expect(page.logoFilename()).toBe('pending.png');
     expect(page.busy()).toBe(false);
   });
+  it('blocks saving while a selected logo is still loading', async () => {
+    const put = vi.fn(() => of({
+      revision: 'next', customization: null, inherited: false,
+      can_edit: true, can_configure: false, can_restore: false,
+    }));
+    const page = Object.assign(Object.create(WorkspaceStampIdentityPageComponent.prototype), {
+      tenant: signal({ id: 'branch' }),
+      identity: signal({ revision: 'current', can_edit: true, can_configure: false }),
+      draft: signal({ show_logo: false, logo_png_data_url: null }),
+      busy: signal(false),
+      logoFilename: signal(''),
+      i18n: { locale: () => 'pt-BR' },
+      api: { put },
+      feedback: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+    }) as WorkspaceStampIdentityPageComponent;
+
+    const reading = page.selectLogo(new File(['logo bytes'], 'new.png', { type: 'image/png' }));
+    expect(page.busy()).toBe(true);
+    await page.save();
+    expect(put).not.toHaveBeenCalled();
+
+    await reading;
+    expect(page.busy()).toBe(false);
+    expect(page.logoFilename()).toBe('new.png');
+    await page.save();
+    expect(put).toHaveBeenCalledWith('/tenants/branch/stamp-identity/logo', {
+      logo_png_data_url: 'data:image/png;base64,bG9nbyBieXRlcw==', expected_revision: 'current',
+    });
+  });
+
+  it('uses the restored branch settings even if a subsequent read would fail', async () => {
+    const previous = { revision: 'previous', customization: null, can_edit: true, can_configure: false, can_restore: true };
+    const restored = {
+      ...previous, inherited: true, revision: 'restored', can_restore: false,
+      customization: { show_logo: true, logo_png_data_url: 'data:image/png;base64,inherited' },
+    };
+    const remove = vi.fn(() => of(restored));
+    const get = vi.fn(() => throwError(() => new Error('second request unavailable')));
+    const feedback = { success: vi.fn(), error: vi.fn() };
+    const page = Object.assign(Object.create(WorkspaceStampIdentityPageComponent.prototype), {
+      tenant: signal({ id: 'branch' }),
+      identity: signal(previous),
+      draft: signal({ show_logo: true, logo_png_data_url: 'data:image/png;base64,pending' }),
+      busy: signal(false),
+      logoFilename: signal('pending.png'),
+      i18n: { locale: () => 'pt-BR' },
+      api: { delete: remove, get },
+      feedback,
+    }) as WorkspaceStampIdentityPageComponent;
+
+    await page.restore();
+
+    expect(remove).toHaveBeenCalledWith('/tenants/branch/stamp-identity/logo?expected_revision=previous');
+    expect(get).not.toHaveBeenCalled();
+    expect(page.identity()).toEqual(restored);
+    expect(page.draft().logo_png_data_url).toBe('data:image/png;base64,inherited');
+    expect(page.logoFilename()).toBe('');
+    expect(feedback.success).toHaveBeenCalledOnce();
+    expect(feedback.error).not.toHaveBeenCalled();
+  });
+
 });

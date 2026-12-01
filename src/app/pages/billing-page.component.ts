@@ -30,7 +30,12 @@ interface BusinessUpgradeReview {
   imports: [FormsModule, WorkspaceSidebarComponent],
   template: `
     <main class="shell">
-      <div class="workspace-layout"><app-workspace-sidebar [tenant]="selectedTenant()" />
+      <div class="workspace-layout">
+      <app-workspace-sidebar
+        [tenant]="selectedTenant()"
+        [availableWorkspaces]="availableWorkspaces()"
+        [workspaceBilling]="account()?.tenant_id === tenantId() ? account() : null"
+      />
       <section class="container dashboard-container billing-container">
       <header class="billing-heading">
         <h1>{{ i18n.text('billing') }}</h1>
@@ -181,6 +186,7 @@ interface BusinessUpgradeReview {
 })
 export class BillingPageComponent implements OnInit {
   readonly tenants = signal<TenantItem[]>([]);
+  readonly availableWorkspaces = signal<TenantItem[]>([]);
   readonly tenantId = signal('');
   readonly closureState = signal<TenantTeam | null>(null);
   readonly account = signal<BillingAccount | null>(null);
@@ -212,6 +218,7 @@ export class BillingPageComponent implements OnInit {
     if (!context) { await this.router.navigate(['/login'], { queryParams: { returnUrl: '/plan' } }); return; }
     try {
       const availableTenants = await firstValueFrom(this.api.get<TenantItem[]>('/tenants'));
+      this.availableWorkspaces.set(availableTenants);
       const requestedSlug = this.route.snapshot.paramMap.get('tenantSlug');
       const requestedTenant = requestedSlug ? availableTenants.find(item => item.slug === requestedSlug) : undefined;
       if (requestedTenant && requestedTenant.role !== 'admin') {
@@ -220,33 +227,40 @@ export class BillingPageComponent implements OnInit {
       }
       const tenants = availableTenants.filter(item => item.role === 'admin');
       this.tenants.set(tenants);
+      let billingReturn: string | null = null;
+      let checkoutReturn: string | null = null;
       if (tenants.length) {
         const tenantSlug = this.route.snapshot.paramMap.get('tenantSlug');
         const accountSlug = this.route.snapshot.paramMap.get('accountSlug');
-        const legacyTenantId = this.route.snapshot.queryParamMap.get('tenant');
+        const query = this.route.snapshot.queryParamMap;
+        const legacyTenantId = query.get('tenant');
         const accountMatches = accountSlug === context.account_public_slug;
         const selectedTenant = accountMatches
           ? (tenantSlug ? tenants.find(item => item.slug === tenantSlug) : tenants.find(item => item.kind !== 'business'))
           : tenants.find(item => item.id === legacyTenantId);
         const tenant = selectedTenant ?? tenants[0];
+        if (selectedTenant && (!legacyTenantId || legacyTenantId === selectedTenant.id)) {
+          billingReturn = query.get('billing');
+          checkoutReturn = query.get('checkout');
+        }
         this.tenantId.set(tenant.id);
         const canonical = this.planUrl(tenant, context.account_public_slug);
-        if (this.router.url.split('?')[0] !== canonical) {
-          const query = this.route.snapshot.queryParamMap;
-          const suffix = query.get('billing') ? `?billing=${encodeURIComponent(query.get('billing')!)}`
-            : query.get('checkout') ? `?checkout=${encodeURIComponent(query.get('checkout')!)}` : '';
-          await this.router.navigateByUrl(`${canonical}${suffix}`, { replaceUrl: true });
+        const currentPath = this.router.url.split('?')[0];
+        if (currentPath !== canonical) {
+          const suffix = billingReturn ? `?billing=${encodeURIComponent(billingReturn)}`
+            : checkoutReturn ? `?checkout=${encodeURIComponent(checkoutReturn)}` : '';
+          const navigated = await this.router.navigateByUrl(`${canonical}${suffix}`, { replaceUrl: true });
+          // The canonical route initializes its own billing state when replacing /plan.
+          if (navigated && currentPath === '/plan') return;
         }
         await this.loadAccount();
         if (await this.leaveComplimentaryBilling()) return;
       }
-      const returnedFromUpdate = this.route.snapshot.queryParamMap.get('billing') === 'updated';
-      if (returnedFromUpdate && this.account()?.provider_subscription_id) {
+      if (billingReturn === 'updated' && this.account()?.provider_subscription_id) {
         await this.refreshSubscription();
       }
-      const checkout = this.route.snapshot.queryParamMap.get('checkout');
-      if (checkout === 'success') await this.feedback.success(this.i18n.text('checkoutSuccess'));
-      if (checkout === 'cancelled') await this.feedback.warning(this.i18n.text('checkoutCancelled'));
+      if (checkoutReturn === 'success') await this.feedback.success(this.i18n.text('checkoutSuccess'));
+      if (checkoutReturn === 'cancelled') await this.feedback.warning(this.i18n.text('checkoutCancelled'));
     } catch (error) { await this.feedback.error(error); }
     finally { this.loading.set(false); }
   }
