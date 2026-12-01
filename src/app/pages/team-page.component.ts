@@ -734,7 +734,7 @@ export class TeamPageComponent implements OnInit {
   stampPermissionLabel(permission: 'placement' | 'configure'): string {
     return permission === 'placement'
       ? this.local({ 'pt-BR': 'Posicionar carimbos no PDF', en: 'Position stamps on the PDF', es: 'Colocar sellos en el PDF', 'ja-JP': 'PDFに印影を配置' })
-      : this.local({ 'pt-BR': 'Escolher formato ou exigir assinatura desenhada', en: 'Choose a format or require a drawn signature', es: 'Elegir formato o exigir firma dibujada', 'ja-JP': '形式を選択または手書き署名を必須にする' });
+      : this.local({ 'pt-BR': 'Configurar carimbo por solicitação', en: 'Configure stamp per request', es: 'Configurar sello por solicitud', 'ja-JP': '依頼ごとに印影を設定' });
   }
   toggleStampPermission(permission: 'placement' | 'configure', event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;

@@ -1304,7 +1304,7 @@ interface SignerRepresentative {
                   </div>
                   @if (canChooseStampFormat()) {
                   <div class="stamp-variant-picker">
-                    <span class="field-label">Escolha o carimbo para este signatário</span
+                    <span class="field-label">{{ stampAppearanceLabel() }}</span
                     ><small class="stamp-picker-help"
                       >Depois toque na página para posicionar. Você pode escolher outro formato em
                       cada página.</small
@@ -1342,16 +1342,20 @@ interface SignerRepresentative {
                     </button>
                   </div>
                   }
-                  @if (customStampBrandingEnabled()) {
-                    <div class="form-field">
-                      <span class="field-label">Modelo</span
-                      ><app-rubrica-select
-                        ariaLabel="Modelo"
-                        [value]="stampCustomization.template"
-                        [options]="stampTemplateOptions()"
-                        (valueChange)="selectStampTemplate($event)"
-                      />
-                    </div>
+                  @if (customStampBrandingEnabled() || stampDrawingLocked()) {
+                    <fieldset class="stamp-signing-requirements">
+                      <legend class="field-label">{{ stampConfirmationLabel() }}</legend>
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="stampDrawingLocked() || stampCustomization.require_drawn_signature"
+                          [disabled]="stampDrawingLocked()"
+                          (change)="setStampDrawingRequirement($event)"
+                        />
+                        {{ drawnSignatureLabel() }}
+                      </label>
+                      <small class="muted">{{ stampDrawingHelp() }}</small>
+                    </fieldset>
                   }
                   @if (canManageStampBranding()) {
                     <div class="stamp-color-field">
@@ -1460,6 +1464,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   stampSignerCustomizations: Record<string, StampCustomization> = {};
   stampVariants: Record<string, 'full' | 'minimal' | 'drawn'> = {};
   stampLogoName = '';
+  stampWorkspaceRequiresDrawing = false;
   stampPageCount = 0;
   stampCustomization: StampCustomization = {
     template: 'standard',
@@ -2459,16 +2464,19 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       ]);
       this.stampPlacements.set(configuration.placements);
       const legacyCustomization = configuration.customization;
+      this.stampWorkspaceRequiresDrawing = legacyCustomization?.require_drawn_signature === true;
       const signerCustomizations = await Promise.all(this.signers().map(async (signer) => {
-        const configured = configuration.signer_customizations?.[signer.id] || legacyCustomization;
-        const base = configured;
+        const base = configuration.signer_customizations?.[signer.id] || legacyCustomization;
+        const logo = base?.logo_png_data_url ?? null;
         return [signer.id, {
           template: base?.template || 'standard',
           display_variant: base?.display_variant || 'full',
           primary_color: base?.primary_color || '#187A66',
-          show_logo: configured?.show_logo || false,
-          logo_png_data_url: configured?.show_logo ? await this.normalizeStampLogoDataUrl(configured.logo_png_data_url || null) : null,
-          require_drawn_signature: base?.require_drawn_signature || false,
+          show_logo: base?.show_logo || false,
+          logo_png_data_url: base?.show_logo && this.canManageStampBranding()
+            ? await this.normalizeStampLogoDataUrl(logo)
+            : logo,
+          require_drawn_signature: this.stampWorkspaceRequiresDrawing || base?.require_drawn_signature === true,
         } satisfies StampCustomization] as const;
       }));
       this.stampSignerCustomizations = Object.fromEntries(signerCustomizations);
@@ -2727,16 +2735,17 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (this.stampSignerId)
       this.stampVariants = { ...this.stampVariants, [this.stampSignerId]: value };
   }
-  stampTemplateOptions(): RubricaSelectOption[] {
-    return [
-      { value: 'standard', label: 'Padrão' },
-      { value: 'business', label: 'CNPJ' },
-      { value: 'representative', label: this.representativeLabel() },
-    ];
+  stampDrawingLocked(): boolean {
+    return this.stampWorkspaceRequiresDrawing || this.stampPlacements().some(
+      item => item.signer_id === this.stampSignerId && item.display_variant === 'drawn',
+    );
   }
-  selectStampTemplate(value: string): void {
-    if (value === 'standard' || value === 'business' || value === 'representative')
-      this.stampCustomization = { ...this.stampCustomization, template: value };
+  setStampDrawingRequirement(event: Event): void {
+    if (this.stampDrawingLocked() || !this.customStampBrandingEnabled()) return;
+    this.stampCustomization = {
+      ...this.stampCustomization,
+      require_drawn_signature: (event.target as HTMLInputElement).checked,
+    };
     this.persistCurrentSignerCustomization();
   }
   selectStampColor(value: string): void {
@@ -2784,16 +2793,33 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   stampColorLabel(): string {
     return this.i18n.locale() === 'pt-BR' ? 'Cor do carimbo' : 'Stamp color';
   }
+  stampAppearanceLabel(): string {
+    return this.localized({ 'pt-BR': 'Formato no PDF', en: 'Format in the PDF', es: 'Formato en el PDF', 'ja-JP': 'PDF上の形式' });
+  }
+  stampConfirmationLabel(): string {
+    return this.localized({ 'pt-BR': 'Ao confirmar a assinatura', en: 'When confirming the signature', es: 'Al confirmar la firma', 'ja-JP': '署名の確定時' });
+  }
   drawnSignatureLabel(): string {
-    return this.i18n.locale() === 'pt-BR'
-      ? 'Exigir assinatura desenhada'
-      : 'Require drawn signature';
+    return this.localized({ 'pt-BR': 'Exigir assinatura desenhada', en: 'Require drawn signature', es: 'Exigir firma dibujada', 'ja-JP': '手書き署名を必須にする' });
+  }
+  stampDrawingHelp(): string {
+    if (this.stampWorkspaceRequiresDrawing) return this.localized({
+      'pt-BR': 'Obrigatória pelo padrão do workspace.', en: 'Required by the workspace default.',
+      es: 'Obligatoria por el estándar del espacio.', 'ja-JP': 'ワークスペースの設定で必須です。',
+    });
+    if (this.stampDrawingLocked()) return this.localized({
+      'pt-BR': 'Obrigatória porque há um carimbo desenhado no PDF.', en: 'Required because the PDF has a drawn stamp.',
+      es: 'Obligatoria porque hay un sello dibujado en el PDF.', 'ja-JP': 'PDFに手書き印影があるため必須です。',
+    });
+    return this.localized({
+      'pt-BR': 'Pede o desenho ao signatário sem alterar o formato escolhido para o PDF.',
+      en: 'Asks the signer to draw without changing the selected PDF format.',
+      es: 'Pide al firmante que dibuje sin cambiar el formato elegido para el PDF.',
+      'ja-JP': 'PDF上の形式はそのまま、署名者に手書きを求めます。',
+    });
   }
   everyPageLabel(): string {
     return this.i18n.locale() === 'pt-BR' ? 'Repetir em todas as páginas' : 'Repeat on every page';
-  }
-  representativeLabel(): string {
-    return this.i18n.locale() === 'pt-BR' ? 'Representante' : 'Representative';
   }
   async openRequest(): Promise<void> {
     const request = this.selectedRequest();

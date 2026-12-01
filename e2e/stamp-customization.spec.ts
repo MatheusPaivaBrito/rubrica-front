@@ -31,7 +31,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   };
   const signer = { id: 'signer-1', name: 'Maria', email: 'maria@example.com', status: 'pending', signed_at: null, participant_role: 'company_representative' };
   let savedDefault: unknown;
-  let savedConfiguration: { placements: Array<{ page: number; signer_id: string }>; customization: null } | undefined;
+  let savedConfiguration: { placements: Array<{ page: number; signer_id: string }>; customization: null; signer_customizations?: Record<string, { require_drawn_signature: boolean }> } | undefined;
 
   await page.route('**/*', async route => {
     const requestUrl = new URL(route.request().url());
@@ -74,11 +74,15 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   if (await mobileOptions.count()) await mobileOptions.click();
   await page.getByRole('button', { name: /repetir em todas as páginas/i }).click();
   await expect(page.locator('.signature-stamp')).toHaveCount(2);
+  await expect(page.getByText('Formato no PDF', { exact: true })).toBeVisible();
+  const confirmation = page.getByRole('group', { name: 'Ao confirmar a assinatura' });
+  await confirmation.getByRole('checkbox', { name: 'Exigir assinatura desenhada' }).check();
   await page.locator('.stamp-sidebar-actions button').filter({ hasText: /^\s*Salvar\s*$/i }).click();
   await expect.poll(() => savedConfiguration?.placements.length).toBe(2);
   expect(savedConfiguration?.placements.map(item => item.page)).toEqual([1, 2]);
   expect(savedConfiguration?.placements.every(item => item.signer_id === 'signer-1')).toBe(true);
   expect(savedConfiguration?.customization).toBeNull();
+  expect(savedConfiguration?.signer_customizations?.[signer.id]?.require_drawn_signature).toBe(true);
 
   await page.goto('/t/empresa/a/empresa/identity');
   await expect(page.getByRole('heading', { name: 'Identidade visual' })).toBeVisible();

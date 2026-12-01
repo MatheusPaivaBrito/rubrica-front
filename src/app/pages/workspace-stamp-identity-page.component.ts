@@ -21,10 +21,10 @@ interface WorkspaceStampIdentity {
 }
 
 const copy = {
-  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', remove: 'Remover logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', drawn: 'Exigir assinatura desenhada', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Data e evidência da assinatura', help: 'Padrão aplicado aos novos rascunhos deste workspace.', fullHelp: 'Exibe o signatário, a identificação da empresa e os dados de assinatura.', minimalHelp: 'Exibe o nome do signatário em um carimbo compacto.', readonly: 'A identidade visual é gerenciada pelo administrador.' },
-  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', remove: 'Remove logo', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', drawn: 'Require a drawn signature', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Signature date and evidence', help: 'Default for new drafts in this workspace.', fullHelp: 'Shows the signer, company details, and signature evidence.', minimalHelp: 'Shows the signer’s name in a compact stamp.', readonly: 'An administrator manages the visual identity.' },
-  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', remove: 'Quitar logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', drawn: 'Exigir firma dibujada', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Fecha y evidencia de la firma', help: 'Estándar para los nuevos borradores de este espacio.', fullHelp: 'Muestra el firmante, los datos de la empresa y la evidencia de firma.', minimalHelp: 'Muestra el nombre del firmante en un sello compacto.', readonly: 'Un administrador gestiona la identidad visual.' },
-  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', remove: 'ロゴを削除', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', drawn: '手書き署名を必須にする', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名日時と証拠情報', help: 'このワークスペースの新しい下書きに適用されます。', fullHelp: '署名者、法人情報、署名の証拠情報を表示します。', minimalHelp: '署名者の名前を小さな印影に表示します。', readonly: '管理者がブランド設定を管理します。' },
+  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', remove: 'Remover logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', confirmation: 'Ao confirmar a assinatura', drawn: 'Exigir assinatura desenhada', drawnHelp: 'Os signatários dos novos rascunhos terão de desenhar antes de confirmar, qualquer que seja o formato do PDF.', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Data e evidência da assinatura', help: 'Padrão aplicado aos novos rascunhos deste workspace.', fullHelp: 'Exibe o signatário, a identificação da empresa e os dados de assinatura.', minimalHelp: 'Exibe o nome do signatário em um carimbo compacto.', readonly: 'A identidade visual é gerenciada pelo administrador.' },
+  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', remove: 'Remove logo', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', confirmation: 'When confirming the signature', drawn: 'Require a drawn signature', drawnHelp: 'Signers on new drafts must draw before confirming, regardless of the PDF format.', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Signature date and evidence', help: 'Default for new drafts in this workspace.', fullHelp: 'Shows the signer, company details, and signature evidence.', minimalHelp: 'Shows the signer’s name in a compact stamp.', readonly: 'An administrator manages the visual identity.' },
+  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', remove: 'Quitar logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', confirmation: 'Al confirmar la firma', drawn: 'Exigir firma dibujada', drawnHelp: 'Los firmantes de nuevos borradores deben dibujar antes de confirmar, sea cual sea el formato del PDF.', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Fecha y evidencia de la firma', help: 'Estándar para los nuevos borradores de este espacio.', fullHelp: 'Muestra el firmante, los datos de la empresa y la evidencia de firma.', minimalHelp: 'Muestra el nombre del firmante en un sello compacto.', readonly: 'Un administrador gestiona la identidad visual.' },
+  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', remove: 'ロゴを削除', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', confirmation: '署名の確定時', drawn: '手書き署名を必須にする', drawnHelp: 'PDFの形式にかかわらず、新しい下書きでは署名の確定前に手書き署名が必要です。', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名日時と証拠情報', help: 'このワークスペースの新しい下書きに適用されます。', fullHelp: '署名者、法人情報、署名の証拠情報を表示します。', minimalHelp: '署名者の名前を小さな印影に表示します。', readonly: '管理者がブランド設定を管理します。' },
 };
 
 const defaults: StampCustomization = {
@@ -81,10 +81,14 @@ const defaults: StampCustomization = {
                           <input type="color" name="color" [ngModel]="draft().primary_color" [disabled]="busy()" (ngModelChange)="setField('primary_color', $event)" />
                         </label>
                       </div>
-                      <label class="identity-checkbox">
-                        <input type="checkbox" name="drawn" [ngModel]="draft().require_drawn_signature" [disabled]="busy()" (ngModelChange)="setField('require_drawn_signature', $event)" />
-                        {{ labels().drawn }}
-                      </label>
+                      <fieldset class="stamp-signing-requirements">
+                        <legend class="field-label">{{ labels().confirmation }}</legend>
+                        <label>
+                          <input type="checkbox" name="drawn" [ngModel]="draft().require_drawn_signature" [disabled]="busy()" (ngModelChange)="setField('require_drawn_signature', $event)" />
+                          {{ labels().drawn }}
+                        </label>
+                        <small class="muted">{{ labels().drawnHelp }}</small>
+                      </fieldset>
                     }
                     <div class="identity-actions">
                       <button type="submit" class="button" [disabled]="busy() || !dirty()">{{ i18n.text('save') }}</button>
@@ -140,8 +144,6 @@ const defaults: StampCustomization = {
     .identity-logo-row label { flex: 1 1 12rem; min-width: 0; }
     .identity-logo-row input { max-width: 100%; }
     .identity-color input { width: 100%; height: 2.65rem; padding: .25rem; }
-    .identity-checkbox { display: flex; align-items: center; gap: .5rem; }
-    .identity-checkbox input { width: auto; }
     .identity-stamp { display: flex; justify-content: space-between; align-items: end; gap: .7rem; padding: .9rem; color: var(--stamp-color); border: 2px solid currentColor; border-radius: .55rem; overflow-wrap: anywhere; width: 100%; }
     .identity-stamp-minimal { width: fit-content; max-width: 100%; min-width: min(14rem, 100%); padding: .55rem .75rem; }
     .identity-stamp img { max-width: min(5rem, 28%); max-height: 3rem; object-fit: contain; }

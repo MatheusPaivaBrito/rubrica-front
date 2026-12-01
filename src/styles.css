@@ -561,6 +561,11 @@ input:focus, select:focus { outline: 3px solid rgba(168, 32, 53, .16); border-co
 .stamp-logo-button small { color: #7b6670; font-size: .68rem; }
 .stamp-variant-picker { display: grid; grid-template-columns: 1fr; gap: .55rem; }
 .stamp-variant-picker .field-label { grid-column: 1 / -1; }
+.stamp-signing-requirements { min-width: 0; margin: 0; padding: .65rem .75rem; border: 1px solid #e5eaf1; border-radius: 10px; }
+.stamp-signing-requirements legend { width: auto; margin: 0; padding: 0 .25rem; float: none; }
+.stamp-signing-requirements label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+.stamp-signing-requirements label input { width: 1rem; height: 1rem; flex: 0 0 1rem; }
+.stamp-signing-requirements small { display: block; margin-top: .35rem; }
 .stamp-picker-help { margin-top: -.25rem; color: #667085; line-height: 1.35; }
 .stamp-variant-picker button { display: grid; align-content: start; gap: .3rem; min-height: 78px; padding: .65rem; border: 1px solid #d0d5dd; border-radius: 10px; color: #344054; background: #fff; text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
 .stamp-variant-picker button:hover { border-color: #c26a78; transform: translateY(-1px); }
