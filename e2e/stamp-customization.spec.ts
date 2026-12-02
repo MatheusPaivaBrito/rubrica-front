@@ -32,6 +32,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   };
   const signer = { id: 'signer-1', name: 'Maria', email: 'maria@example.com', status: 'pending', signed_at: null, participant_role: 'company_representative', signature_mode: 'evidence' };
   let savedDefault: unknown;
+  let allowPlacement = true;
   let savedConfiguration: { placements: Array<{ page: number; signer_id: string }>; customization: null; signer_customizations?: Record<string, { require_drawn_signature: boolean }> } | undefined;
 
   await page.route('**/*', async route => {
@@ -51,7 +52,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
       return json(signer);
     }
     if (path === '/signature-requests/request-1/representatives') return json([]);
-    if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: true, branding: true, manage_branding: true, self_personal_signer: true });
+    if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: allowPlacement, branding: true, manage_branding: true, self_personal_signer: true });
     if (path === '/tenants/tenant-1/signer-contacts') return json([]);
     if (path === '/billing/tenants/tenant-1/account') return json({ tenant_id: 'tenant-1', status: 'active', current_product_code: 'rubrica_intermediate', signatures_used: 0, free_signatures_limit: 5, signatures_remaining: 80, custom_stamp_placement: true, custom_stamp_branding: true, email_invitations_enabled: true });
     if (path === '/signature-requests/request-1/stamp-configuration' && route.request().method() === 'GET') return json({ placements: [], customization: null });
@@ -98,7 +99,12 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await mode.locator('summary').click();
   await mode.getByRole('option', { name: /sem carimbo do tempo/i }).click();
   await expect(mode.locator('summary')).toContainText('sem carimbo do tempo');
-  await page.getByRole('button', { name: /personalizar assinatura/i }).click();
+  const customize = page.getByRole('button', { name: /personalizar assinatura/i });
+  const selectBox = await mode.locator('summary').boundingBox();
+  const buttonBox = await customize.boundingBox();
+  expect(buttonBox?.width).toBeCloseTo(selectBox!.width, 0);
+  expect(buttonBox?.height).toBeCloseTo(selectBox!.height, 0);
+  await customize.click();
   const pages = page.locator('.pdf-page');
   await expect(pages).toHaveCount(2);
   await pages.first().click({ position: { x: 160, y: 180 } });
@@ -116,6 +122,17 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   expect(savedConfiguration?.placements.every(item => item.signer_id === 'signer-1')).toBe(true);
   expect(savedConfiguration?.customization).toBeNull();
   expect(savedConfiguration?.signer_customizations?.[signer.id]?.require_drawn_signature).toBe(true);
+
+  allowPlacement = false;
+  await page.reload();
+  await expect(page.getByText('Contrato empresarial', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  if (await mobileSummary.count()) await mobileSummary.click();
+  await page.getByRole('button', { name: /detalhes/i }).click();
+  await expect(mode).toBeVisible();
+  await expect(customize).toHaveCount(0);
+  const actionBox = await page.locator('.signer-actions').boundingBox();
+  const fullSelectBox = await mode.locator('summary').boundingBox();
+  expect(fullSelectBox?.width).toBeCloseTo(actionBox!.width, 0);
 
   await page.goto('/t/empresa/a/empresa/identity');
   await expect(page.getByRole('heading', { name: 'Identidade visual' })).toBeVisible();
