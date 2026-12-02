@@ -137,8 +137,31 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
 
   await page.goto('/t/empresa/a/empresa/identity');
   await expect(page.getByRole('heading', { name: 'Identidade visual' })).toBeVisible();
+  const settings = page.locator('.sidebar-settings-toggle');
+  const mobileSidebar = page.locator('.mobile-sidebar-toggle:visible');
+  const isMobile = await mobileSidebar.count() > 0;
+  if (isMobile) await mobileSidebar.click();
+  const menu = page.locator('.sidebar-settings-menu');
+  await expect(menu).toHaveCount(0);
+  let finishPermissionCheck!: () => void;
+  const permissionCheck = new Promise<void>(resolve => { finishPermissionCheck = resolve; });
+  await page.route('**/tenants/tenant-1/stamp-identity', async route => {
+    await permissionCheck;
+    await route.fallback();
+  }, { times: 1 });
+  await settings.click();
+  await expect(settings).toHaveAttribute('aria-busy', 'true');
+  await expect(menu).toHaveCount(0);
+  finishPermissionCheck();
+  await expect(menu.getByRole('link', { name: 'Identidade visual' })).toBeVisible();
   const icon = page.locator('app-workspace-sidebar .bi-palette');
   expect(await icon.evaluate(element => getComputedStyle(element, '::before').content)).toContain('');
+  await settings.click();
+  await page.route('**/tenants/tenant-1/stamp-identity', route => route.fulfill({ json: { can_edit: false } }), { times: 1 });
+  await settings.click();
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Identidade visual' })).toHaveCount(0);
+  if (isMobile) await page.locator('.mobile-sidebar-close').click();
   const preview = page.locator('.identity-stamp');
   await expect(preview.locator('.identity-stamp-organization')).toContainText('Empresa');
   await page.locator('.identity-options app-rubrica-select summary').click();

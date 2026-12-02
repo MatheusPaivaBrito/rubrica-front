@@ -1,4 +1,4 @@
-import { Component, HostListener, Input, OnChanges, inject, signal } from '@angular/core';
+import { Component, HostListener, Input, OnChanges, SimpleChanges, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { ApiService } from '../core/api.service';
@@ -47,11 +47,11 @@ import { LanguagePickerComponent } from './language-picker.component';
         <nav class="sidebar-navigation" [attr.aria-label]="copy().nav">
           <a [routerLink]="url('dashboard')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>{{ copy().dashboard }}</span></a>
           @if (showTeam()) { <a [routerLink]="url('team')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-people" aria-hidden="true"></i><span>{{ copy().team }}</span></a> }
-          <div class="sidebar-settings" [class.open]="settingsOpen() || settingsActive()">
-            <button type="button" class="sidebar-action sidebar-settings-toggle" [class.selected]="settingsActive()" [attr.aria-expanded]="settingsOpen() || settingsActive()" (click)="toggleSettings()">
+          <div class="sidebar-settings" [class.open]="settingsOpen()">
+            <button type="button" class="sidebar-action sidebar-settings-toggle" [class.selected]="settingsActive()" [attr.aria-expanded]="settingsOpen()" [attr.aria-busy]="settingsLoading()" [disabled]="settingsLoading()" (click)="toggleSettings()">
               <i class="bi bi-gear" aria-hidden="true"></i><span>{{ settingsLabel() }}</span><i class="bi bi-chevron-down sidebar-settings-chevron" aria-hidden="true"></i>
             </button>
-            @if (settingsOpen() || settingsActive()) {
+            @if (settingsOpen()) {
               <div class="sidebar-settings-menu">
                 @if (tenant.role === 'admin') { <a [routerLink]="url('plan')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-credit-card" aria-hidden="true"></i><span>{{ i18n.text('billing') }}</span></a> }
                 @if (canEditIdentity()) {
@@ -97,16 +97,23 @@ export class WorkspaceSidebarComponent implements OnChanges {
   readonly billingAccount = signal<BillingAccount | null>(null);
   readonly mobileOpen = signal(false);
   readonly settingsOpen = signal(false);
-  async ngOnChanges() {
+  readonly settingsLoading = signal(false);
+  private settingsRequest = 0;
+  async ngOnChanges(changes: SimpleChanges) {
+    const tenantChange = changes['tenant'];
+    if (tenantChange && tenantChange.previousValue?.id !== tenantChange.currentValue?.id) {
+      this.settingsRequest++;
+      this.settingsOpen.set(false);
+      this.settingsLoading.set(false);
+      this.canEditIdentity.set(false);
+    }
     const request = ++this.workspaceRequest;
     const tenant = this.tenant;
     this.showTeam.set(false);
-    this.canEditIdentity.set(false);
     this.billingAccount.set(null);
     this.workspaces.set([]);
     this.needsPersonalWorkspace.set(false);
     if (!tenant) return;
-    if (this.settingsOpen() || this.settingsActive()) void this.loadIdentityPermission();
 
     try {
       const workspaces = this.availableWorkspaces ??
@@ -156,21 +163,31 @@ export class WorkspaceSidebarComponent implements OnChanges {
   copy() { return teamCopy[this.i18n.locale()]; }
   openMobile() { this.mobileOpen.set(true); }
   closeMobile() { this.mobileOpen.set(false); }
-  toggleSettings() {
-    this.settingsOpen.update((open) => !open);
-    if (this.settingsOpen()) void this.loadIdentityPermission();
-  }
-  private async loadIdentityPermission(): Promise<void> {
+  async toggleSettings(): Promise<void> {
     const tenant = this.tenant;
-    const request = this.workspaceRequest;
-    if (tenant?.kind !== 'business') return;
-    this.canEditIdentity.set(false);
+    if (!tenant || this.settingsLoading()) return;
+    if (this.settingsOpen()) {
+      this.settingsOpen.set(false);
+      return;
+    }
+    if (tenant.kind !== 'business') {
+      this.settingsOpen.set(true);
+      return;
+    }
+
+    const request = ++this.settingsRequest;
+    this.settingsLoading.set(true);
+    let canEditIdentity = false;
     try {
       const identity = await firstValueFrom(this.api.get<{ can_edit: boolean }>(`/tenants/${tenant.id}/stamp-identity`));
-      if (request === this.workspaceRequest) this.canEditIdentity.set(identity.can_edit === true);
+      canEditIdentity = identity.can_edit === true;
     } catch {
-      // Keep the settings link hidden until permission is confirmed.
+      // Open settings with the options that do not depend on this permission.
     }
+    if (request !== this.settingsRequest) return;
+    this.canEditIdentity.set(canEditIdentity);
+    this.settingsOpen.set(true);
+    this.settingsLoading.set(false);
   }
   @HostListener('document:keydown.escape') onEscape() { this.closeMobile(); }
   url(page: 'dashboard' | 'team' | 'plan' | 'identity'): string {
