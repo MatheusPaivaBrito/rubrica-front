@@ -69,7 +69,9 @@ describe('seleção de signatários no dashboard', () => {
 
   it('oferece só a modalidade autorizada no plano pessoal gratuito', () => {
     const { component } = fixture();
-    component.stampCapabilities.set({ placement: true, branding: true, signature_modes: ['evidence'] });
+    component.stampCapabilities.set({ placement: false, branding: false, signature_modes: ['evidence'] });
+    expect(component.customStampPlacementEnabled()).toBe(false);
+    expect(component.customStampBrandingEnabled()).toBe(false);
     const options = component.stampSignatureModeOptions('evidence');
     expect(options.map(({ value, disabled }) => ({ value, disabled }))).toEqual([
       { value: 'evidence', disabled: false },
