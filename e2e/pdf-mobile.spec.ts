@@ -65,7 +65,7 @@ test('exibe arquivo no painel e na assinatura sem leitor nativo', async ({ page 
     status: 'open', expires_at: '2027-01-01T00:00:00Z', created_at: document.created_at,
     created_by: 'tester', completed_at: null, signer_count: 1, signed_count: 0,
   };
-  const signer = { id: 'signer-1', name: 'João', email: 'joao@example.com', status: 'viewed', signed_at: null, identity_document_country: 'JP', identity_document_type: 'PASSPORT', identity_document_masked: '••••1234' };
+  const signer = { id: 'signer-1', name: 'João', email: 'joao@example.com', status: 'viewed', signed_at: null, allow_workspace_choice: true, identity_document_country: 'JP', identity_document_type: 'PASSPORT', identity_document_masked: '••••1234' };
 
   await page.addInitScript(({ legacy }) => {
     if (legacy) {
@@ -82,7 +82,7 @@ test('exibe arquivo no painel e na assinatura sem leitor nativo', async ({ page 
     if (path === '/tenants') return json([{ id: 'tenant-1', name: 'Teste', slug: 'teste', kind: 'business', role: 'member', currency: 'BRL' }]);
     if (path === '/documents') return json([document]);
     if (path === '/signature-requests') return json([]);
-    if (path === '/signing/links/token-1') return json({ request, signer, document_title: document.title, original_filename: scenario.filename, account_country: 'JP', stamp: null, viewer_mode: 'signer' });
+    if (path === '/signing/links/token-1') return json({ request, signer, document_title: document.title, original_filename: scenario.filename, account_country: 'JP', stamp: null, viewer_mode: 'signer', can_sign_personally: true, representation_options: [{ tenant_id: 'branch-north', display_name: 'Filial Norte', registration_masked: '••42' }, { tenant_id: 'branch-south', display_name: 'Filial Sul', registration_masked: '••43' }] });
     if (path === '/signing/links/token-1/view') return json(signer);
     if (path === '/users/me/identifiers') return json([{ id: 'passport', issuing_country: 'JP', identifier_type: 'PASSPORT', masked_display: '••••1234', verification_status: 'format_valid', is_preferred: true }]);
     if (path === '/documents/doc-1/preview' || path === '/signing/links/token-1/document') {
@@ -113,7 +113,14 @@ test('exibe arquivo no painel e na assinatura sem leitor nativo', async ({ page 
   await expect(page.locator('.signature-stamp .stamp-country')).toHaveText('🇯🇵');
   const mobileSigning = page.locator('.signing-mobile-menu:visible');
   if (await mobileSigning.count()) await mobileSigning.click();
-  await expect(page.locator('.signing-actions .button').first()).toBeEnabled();
+  const sign = page.locator('.signing-actions .button').first();
+  await expect(sign).toBeDisabled();
+  const representation = page.locator('select').filter({ has: page.getByRole('option', { name: /Filial Norte/u }) });
+  await expect(representation.locator('option')).toHaveCount(4);
+  await representation.selectOption('branch-south');
+  await expect(sign).toBeEnabled();
+  await representation.selectOption('personal');
+  await expect(sign).toBeEnabled();
   await expect.poll(() => page.evaluate(() => typeof Promise.withResolvers)).toBe('function');
   await expect.poll(() => page.evaluate(() => typeof AbortSignal.any)).toBe('function');
 });

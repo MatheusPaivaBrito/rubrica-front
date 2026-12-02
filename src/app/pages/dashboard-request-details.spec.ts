@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import QRCode from 'qrcode';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -147,6 +147,21 @@ describe('request details with overlapping operations', () => {
     current.error(failure);
     await newLoad;
     expect(error).toHaveBeenCalledWith(failure, 'detailsLoadFailed');
+  });
+
+  it('opens a draft read-only when editing is denied', async () => {
+    const { component, pending, get, error } = setup();
+    pending.set(signersPath(first), of([firstSigner]));
+    pending.set('/signature-requests/first/stamp-capabilities', throwError(() => ({ status: 403 })));
+
+    await component.openRequestDetails(first);
+
+    expect(component.requestModalOpen()).toBe(true);
+    expect(component.signers()).toEqual([firstSigner]);
+    expect(component.canEditDraft()).toBe(false);
+    expect(get).not.toHaveBeenCalledWith('/signature-requests/first/representatives');
+    expect(get).not.toHaveBeenCalledWith('/tenants/branch/signer-contacts');
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('discards stale stamp permissions when reopening the same draft', async () => {

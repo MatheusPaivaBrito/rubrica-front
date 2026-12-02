@@ -146,6 +146,9 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await expect(preview).toHaveClass(/identity-stamp-minimal/);
   await expect(preview.locator('.identity-stamp-organization')).toHaveCount(0);
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await expect(page.getByLabel('Logo PNG')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Alterar logo' }).click();
+  await expect(page.locator('.identity-logo-row .dropzone')).toBeVisible();
   await page.getByLabel('Logo PNG').setInputFiles({
     name: 'escolhida.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   });

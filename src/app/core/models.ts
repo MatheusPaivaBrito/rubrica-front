@@ -1,6 +1,6 @@
 export interface DocumentItem { id: string; title: string; original_filename: string; version: number; status: string; created_at: string; created_by: string; sha256: string; size_bytes: number | null; signature_request_count: number; completed_signature_count: number; }
 export type SignatureMode = 'evidence' | 'serpro_timestamp' | 'serproid';
-export interface OrganizationSnapshot { tenant_id: string; legal_name?: string; name?: string; registration_country?: string; registration_type?: string; registration_masked?: string; }
+export interface OrganizationSnapshot { display_name?: string; tenant_id: string; legal_name?: string; name?: string; registration_country?: string; registration_type?: string; registration_masked?: string; }
 export type ParticipantRole = 'personal_signer' | 'external_signer' | 'company_representative' | 'corporate_seal';
 export interface SignatureRequest { id: string; document_id: string; document_version: number; document_title: string; original_filename: string; status: string; expires_at: string; created_at: string; opened_at: string | null; created_by: string; completed_at: string | null; signer_count: number; signed_count: number; signature_mode: SignatureMode; issuer_snapshot?: OrganizationSnapshot | null; has_custom_stamp_placement?: boolean; has_custom_stamp_branding?: boolean; parent_request_id?: string | null; round_number?: number; reopened_reason?: string | null; reopened_by?: string | null; reopened_at?: string | null; preserved_signature_count?: number; child_request_id?: string | null; }
 export interface SigningLink { signing_url: string; }
@@ -19,7 +19,7 @@ export interface SignatureEvidence {
   artifact_sha256: string;
   evidence: Record<string, unknown>;
 }
-export interface Signer { id: string; name: string; email: string; preferred_locale: 'pt-BR' | 'en' | 'es' | 'ja-JP'; status: string; signed_at: string | null; signature_mode?: SignatureMode; identity_account_status?: 'active' | 'pending' | null; identity_document_type?: string | null; identity_document_country?: string | null; identity_document_masked?: string | null; participant_role?: ParticipantRole; represented_tenant_id?: string | null; representation_snapshot?: OrganizationSnapshot | null; }
+export interface Signer { allow_workspace_choice?: boolean; id: string; name: string; email: string; preferred_locale: 'pt-BR' | 'en' | 'es' | 'ja-JP'; status: string; signed_at: string | null; signature_mode?: SignatureMode; identity_account_status?: 'active' | 'pending' | null; identity_document_type?: string | null; identity_document_country?: string | null; identity_document_masked?: string | null; participant_role?: ParticipantRole; represented_tenant_id?: string | null; representation_snapshot?: OrganizationSnapshot | null; }
 export interface UserCreated { id: string; name: string; email: string; role: string; is_active: boolean; }
 export interface SignerOption { id: string; name: string; email: string; }
 export interface SignerContact { name: string; email: string; }
@@ -65,6 +65,8 @@ export interface StampPosition { page: number; x: number; y: number; signer_id?:
 export interface StampCustomization { template: 'standard' | 'business' | 'representative'; display_variant: 'full' | 'minimal'; primary_color: string; show_logo: boolean; logo_png_data_url?: string | null; require_drawn_signature: boolean; }
 export interface StampConfiguration { placements: StampPosition[]; customization: StampCustomization | null; signer_customizations: Record<string, StampCustomization>; signer_signature_modes: Record<string, 'serpro_timestamp' | 'serproid'>; }
 export interface SigningContext {
+  representation_options?: OrganizationSnapshot[];
+  can_sign_personally?: boolean;
   request: SignatureRequest;
   signer: Signer;
   document_title: string;

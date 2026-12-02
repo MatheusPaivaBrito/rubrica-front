@@ -877,7 +877,7 @@ interface SignerRepresentative {
                     }
                   </div>
                   <div class="details-grid">
-                    <section class="detail-panel">
+                    <section class="detail-panel" [style.grid-column]="selectedRequest()!.status === 'draft' && !canEditDraft() ? '1 / -1' : null">
                       <div class="panel-heading">
                         <div>
                           <h3>{{ i18n.text('signers') }}</h3>
@@ -915,7 +915,7 @@ interface SignerRepresentative {
                                   <strong>@if (signer.identity_document_masked) { {{ identityLabel(signer) }} } @else { A confirmar }</strong>
                                 </div>
                               </div>
-                              @if (selectedRequest()!.status === 'draft') {
+                              @if (canEditDraft()) {
                                 <div class="signer-actions">
                                   <app-rubrica-select
                                     ariaLabel="Modalidade de assinatura"
@@ -929,6 +929,12 @@ interface SignerRepresentative {
                                     </button>
                                   }
                                 </div>
+                              }
+                              @if (canApproveWorkspaceChoice(signer)) {
+                                <button type="button" class="button secondary compact" [disabled]="submitting()"
+                                  (click)="updateWorkspaceChoice(signer)">
+                                  {{ i18n.text(signer.allow_workspace_choice ? 'requirePersonalSigning' : 'allowCompanyRepresentation') }}
+                                </button>
                               }
                               @if (signer.signed_at) {
                                 <small>{{
@@ -945,6 +951,7 @@ interface SignerRepresentative {
                         }
                       </div>
                     </section>
+                    @if (selectedRequest()!.status !== 'draft' || canEditDraft()) {
                     <section class="detail-panel action-panel">
                       @if (selectedRequest()!.status === 'draft') {
                         <div>
@@ -973,6 +980,11 @@ interface SignerRepresentative {
                             </button>
                           </section>
                         }
+                        <label class="team-seat-option">
+                          <input type="checkbox" [ngModel]="allowWorkspaceChoice" (ngModelChange)="allowWorkspaceChoice = $event"
+                            [disabled]="submitting()" />
+                          {{ i18n.text('allowWorkspaceChoice') }}
+                        </label>
                         <section class="signer-entry">
                           <h4><i class="bi bi-people" aria-hidden="true"></i>{{ signerSectionLabel('known') }}</h4>
                           <label>{{ i18n.text('nameOrEmail') }}
@@ -1104,6 +1116,7 @@ interface SignerRepresentative {
                         }
                       }
                     </section>
+                    }
                   </div>
                 }
               </div>
@@ -1496,6 +1509,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }));
   signerName = '';
   signerEmail = '';
+  allowWorkspaceChoice = false;
   signerLocale: 'pt-BR' | 'en' | 'es' | 'ja-JP' = 'en';
   title = '';
   expiresAt = '';
@@ -2008,6 +2022,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.contactSearch.set('');
     this.signerName = '';
     this.signerEmail = '';
+    this.allowWorkspaceChoice = false;
     this.signerLocale = this.i18n.locale();
     this.searchSignerContacts('');
     this.representativeSearch.set('');
@@ -2020,12 +2035,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.detailsLoading.set(true);
     try {
       if (request.status === 'draft') {
-        await Promise.all([
-          this.loadSigners(request.id),
-          this.loadSignerContacts(request.id),
-          this.loadSignerRepresentatives(request.id),
-          this.loadStampCapabilities(request.id),
-        ]);
+        await Promise.all([this.loadSigners(request.id), this.loadStampCapabilities(request.id)]);
+        if (this.isCurrentRequestDetails(request.id, run) && this.canEditDraft()) {
+          await Promise.allSettled([
+            this.loadSignerContacts(request.id),
+            this.loadSignerRepresentatives(request.id),
+          ]);
+        }
       } else {
         await this.loadSigners(request.id);
       }
@@ -2034,6 +2050,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       }
     } catch (error) {
       if (this.isCurrentRequestDetails(request.id, run)) {
+        this.closeRequestModal();
         await this.feedback.error(error, this.i18n.text('detailsLoadFailed'));
       }
     } finally {
@@ -2311,6 +2328,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           participant_role: representative ? 'company_representative' : 'external_signer',
           represented_tenant_id: representative?.tenant_id ?? null,
           representative_member_id: representative?.member_id ?? null,
+          ...(!representative && this.allowWorkspaceChoice ? { allow_workspace_choice: true } : {}),
         }),
       );
       if (!this.isCurrentRequestDetails(request.id, run)) return;
@@ -2355,6 +2373,29 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         this.api.get<SignatureRequest>(`/signature-requests/${request.id}`),
       );
       if (this.isCurrentRequestDetails(request.id, run)) this.updateRequest(refreshed);
+    });
+  }
+  canEditDraft(): boolean {
+    return this.selectedRequest()?.status === 'draft' && this.stampCapabilities() !== null;
+  }
+  canApproveWorkspaceChoice(signer: Signer): boolean {
+    const request = this.selectedRequest();
+    return Boolean(request && (this.canEditDraft() || request.status === 'open') &&
+      request.created_by.toLowerCase() === this.auth.context()?.subject.toLowerCase() &&
+      ['pending', 'viewed'].includes(signer.status) && !signer.represented_tenant_id);
+  }
+  async updateWorkspaceChoice(signer: Signer): Promise<void> {
+    const request = this.selectedRequest();
+    if (!request || this.submitting() || !this.canApproveWorkspaceChoice(signer)) return;
+    const run = this.requestDetailsRun;
+    await this.run(async () => {
+      const updated = await firstValueFrom(this.api.put<Signer>(
+        `/signature-requests/${request.id}/signers/${signer.id}/workspace-choice`,
+        { allow_workspace_choice: !signer.allow_workspace_choice },
+      ));
+      if (this.isCurrentRequestDetails(request.id, run)) {
+        this.signers.update(items => items.map(item => item.id === updated.id ? updated : item));
+      }
     });
   }
   customStampPlacementEnabled(): boolean {
@@ -2633,7 +2674,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   async changeSignerSignatureMode(signer: Signer, value: string): Promise<void> {
     if (value !== 'serpro_timestamp' && value !== 'serproid' && !(value === 'evidence' && this.isAdmin())) return;
     const request = this.selectedRequest();
-    if (!request || request.status !== 'draft' || signer.signature_mode === value) return;
+    if (!request || !this.canEditDraft() || signer.signature_mode === value) return;
     try {
       const updated = await firstValueFrom(this.api.put<Signer>(`/signature-requests/${request.id}/signers/${signer.id}/signature-mode`, { signature_mode: value }));
       this.signers.update((items) => items.map((item) => item.id === updated.id ? { ...item, signature_mode: updated.signature_mode } : item));

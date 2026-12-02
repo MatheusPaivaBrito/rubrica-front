@@ -22,10 +22,10 @@ interface WorkspaceStampIdentity {
 }
 
 const copy = {
-  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', dragLogo: 'Arraste a logo PNG', remove: 'Remover logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', confirmation: 'Ao confirmar a assinatura', drawn: 'Exigir assinatura desenhada', drawnHelp: 'Os signatários dos novos rascunhos terão de desenhar antes de confirmar, qualquer que seja o formato do PDF.', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Data e evidência da assinatura', help: 'Padrão aplicado aos novos rascunhos deste workspace.', fullHelp: 'Exibe o signatário, a identificação da empresa e os dados de assinatura.', minimalHelp: 'Exibe o nome do signatário em um carimbo compacto.', readonly: 'A identidade visual é gerenciada pelo administrador.' },
-  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', dragLogo: 'Drag a PNG logo here', remove: 'Remove logo', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', confirmation: 'When confirming the signature', drawn: 'Require a drawn signature', drawnHelp: 'Signers on new drafts must draw before confirming, regardless of the PDF format.', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Signature date and evidence', help: 'Default for new drafts in this workspace.', fullHelp: 'Shows the signer, company details, and signature evidence.', minimalHelp: 'Shows the signer’s name in a compact stamp.', readonly: 'An administrator manages the visual identity.' },
-  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', dragLogo: 'Arrastra el logo PNG', remove: 'Quitar logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', confirmation: 'Al confirmar la firma', drawn: 'Exigir firma dibujada', drawnHelp: 'Los firmantes de nuevos borradores deben dibujar antes de confirmar, sea cual sea el formato del PDF.', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Fecha y evidencia de la firma', help: 'Estándar para los nuevos borradores de este espacio.', fullHelp: 'Muestra el firmante, los datos de la empresa y la evidencia de firma.', minimalHelp: 'Muestra el nombre del firmante en un sello compacto.', readonly: 'Un administrador gestiona la identidad visual.' },
-  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', dragLogo: 'PNGロゴをここにドラッグ', remove: 'ロゴを削除', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', confirmation: '署名の確定時', drawn: '手書き署名を必須にする', drawnHelp: 'PDFの形式にかかわらず、新しい下書きでは署名の確定前に手書き署名が必要です。', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名日時と証拠情報', help: 'このワークスペースの新しい下書きに適用されます。', fullHelp: '署名者、法人情報、署名の証拠情報を表示します。', minimalHelp: '署名者の名前を小さな印影に表示します。', readonly: '管理者がブランド設定を管理します。' },
+  'pt-BR': { title: 'Identidade visual', preview: 'Prévia do carimbo', inherited: 'Usa o padrão da sede', restore: 'Restaurar padrão da sede', logo: 'Logo PNG', changeLogo: 'Alterar logo', dragLogo: 'Arraste a logo PNG', remove: 'Remover logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Cor do carimbo', confirmation: 'Ao confirmar a assinatura', drawn: 'Exigir assinatura desenhada', drawnHelp: 'Os signatários dos novos rascunhos terão de desenhar antes de confirmar, qualquer que seja o formato do PDF.', saved: 'Identidade visual atualizada', badFile: 'Selecione um PNG de até 256 KB.', signedBy: 'Assinado por', person: 'Nome do signatário', example: 'Data e evidência da assinatura', help: 'Padrão aplicado aos novos rascunhos deste workspace.', fullHelp: 'Exibe o signatário, a identificação da empresa e os dados de assinatura.', minimalHelp: 'Exibe o nome do signatário em um carimbo compacto.', readonly: 'A identidade visual é gerenciada pelo administrador.' },
+  en: { title: 'Visual identity', preview: 'Stamp preview', inherited: 'Uses headquarters defaults', restore: 'Restore headquarters defaults', logo: 'PNG logo', changeLogo: 'Change logo', dragLogo: 'Drag a PNG logo here', remove: 'Remove logo', format: 'Format', full: 'Full', minimal: 'Minimal', color: 'Stamp color', confirmation: 'When confirming the signature', drawn: 'Require a drawn signature', drawnHelp: 'Signers on new drafts must draw before confirming, regardless of the PDF format.', saved: 'Visual identity updated', badFile: 'Choose a PNG up to 256 KB.', signedBy: 'Signed by', person: 'Signer name', example: 'Signature date and evidence', help: 'Default for new drafts in this workspace.', fullHelp: 'Shows the signer, company details, and signature evidence.', minimalHelp: 'Shows the signer’s name in a compact stamp.', readonly: 'An administrator manages the visual identity.' },
+  es: { title: 'Identidad visual', preview: 'Vista previa del sello', inherited: 'Usa el estándar de la sede', restore: 'Restaurar estándar de la sede', logo: 'Logo PNG', changeLogo: 'Cambiar logo', dragLogo: 'Arrastra el logo PNG', remove: 'Quitar logo', format: 'Formato', full: 'Completo', minimal: 'Mínimo', color: 'Color del sello', confirmation: 'Al confirmar la firma', drawn: 'Exigir firma dibujada', drawnHelp: 'Los firmantes de nuevos borradores deben dibujar antes de confirmar, sea cual sea el formato del PDF.', saved: 'Identidad visual actualizada', badFile: 'Elige un PNG de hasta 256 KB.', signedBy: 'Firmado por', person: 'Nombre del firmante', example: 'Fecha y evidencia de la firma', help: 'Estándar para los nuevos borradores de este espacio.', fullHelp: 'Muestra el firmante, los datos de la empresa y la evidencia de firma.', minimalHelp: 'Muestra el nombre del firmante en un sello compacto.', readonly: 'Un administrador gestiona la identidad visual.' },
+  'ja-JP': { title: 'ブランド設定', preview: '印影のプレビュー', inherited: '本社の既定を使用', restore: '本社の既定に戻す', logo: 'PNGロゴ', changeLogo: 'ロゴを変更', dragLogo: 'PNGロゴをここにドラッグ', remove: 'ロゴを削除', format: '形式', full: '詳細', minimal: '簡易', color: '印影の色', confirmation: '署名の確定時', drawn: '手書き署名を必須にする', drawnHelp: 'PDFの形式にかかわらず、新しい下書きでは署名の確定前に手書き署名が必要です。', saved: 'ブランド設定を更新しました', badFile: '256 KB以下のPNGを選択してください。', signedBy: '署名者', person: '署名者名', example: '署名日時と証拠情報', help: 'このワークスペースの新しい下書きに適用されます。', fullHelp: '署名者、法人情報、署名の証拠情報を表示します。', minimalHelp: '署名者の名前を小さな印影に表示します。', readonly: '管理者がブランド設定を管理します。' },
 };
 
 const defaults: StampCustomization = {
@@ -54,17 +54,23 @@ const defaults: StampCustomization = {
                   <form class="form" (ngSubmit)="save()">
                     <div class="identity-logo-row">
                       <span class="field-label">{{ labels().logo }}</span>
-                      <app-file-dropzone
-                        [label]="labels().logo"
-                        accept="image/png,.png"
-                        [hasFile]="draft().show_logo"
-                        [disabled]="busy()"
-                        (fileSelected)="selectLogo($event)"
-                      >
-                        <strong>{{ logoFilename() || (draft().show_logo ? labels().logo : labels().dragLogo) }}</strong>
-                        <small>{{ i18n.text('chooseFile') }}</small>
-                        <small>{{ i18n.text('stampLogoUploadHint') }}</small>
-                      </app-file-dropzone>
+                      @if (logoUploadOpen()) {
+                        <app-file-dropzone
+                          [label]="labels().logo"
+                          accept="image/png,.png"
+                          [hasFile]="draft().show_logo"
+                          [disabled]="busy()"
+                          (fileSelected)="selectLogo($event)"
+                        >
+                          <strong>{{ logoFilename() || (draft().show_logo ? labels().logo : labels().dragLogo) }}</strong>
+                          <small>{{ i18n.text('chooseFile') }}</small>
+                          <small>{{ i18n.text('stampLogoUploadHint') }}</small>
+                        </app-file-dropzone>
+                      } @else {
+                        <button type="button" class="button secondary compact" [disabled]="busy()" (click)="openLogoUpload()">
+                          {{ labels().changeLogo }}
+                        </button>
+                      }
                       @if (state.can_configure && draft().show_logo) {
                         <button type="button" class="button secondary compact" [disabled]="busy()" (click)="removeLogo()">
                           {{ labels().remove }}
@@ -178,6 +184,7 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly loadError = signal('');
   readonly logoFilename = signal('');
+  readonly logoUploadOpen = signal(false);
   labels() { return copy[this.i18n.locale()]; }
 
   formatOptions() {
@@ -233,8 +240,26 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
     return JSON.stringify(this.draft()) !== JSON.stringify({ ...defaults, ...this.identity()?.customization });
   }
 
+  async openLogoUpload(): Promise<void> {
+    const workspace = this.tenant();
+    if (!workspace || !this.identity()?.can_edit || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const current = await firstValueFrom(this.api.get<WorkspaceStampIdentity>(this.path(workspace.id)));
+      if (!current.can_edit) {
+        this.apply(current);
+        return;
+      }
+      this.logoUploadOpen.set(true);
+    } catch (error) {
+      await this.feedback.error(error);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   async selectLogo(file: File): Promise<void> {
-    if (this.busy()) return;
+    if (!this.identity()?.can_edit || !this.logoUploadOpen() || this.busy()) return;
     if (file.type !== 'image/png' || file.size > 256_000) {
       await this.feedback.warning(this.labels().badFile);
       return;
@@ -295,6 +320,7 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
   private path(id: string): string { return `/tenants/${id}/stamp-identity`; }
 
   private apply(identity: WorkspaceStampIdentity): void {
+    this.logoUploadOpen.set(false);
     this.logoFilename.set('');
     this.identity.set(identity);
     this.draft.set({ ...defaults, ...identity.customization });

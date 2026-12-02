@@ -49,3 +49,35 @@ describe('signing identity selection', () => {
     expect(SigningPageComponent.prototype.signerCountry.call(state)).toBe(country);
   });
 });
+
+describe('company representation', () => {
+  const state = (selected: string, canSignPersonally = true) => Object.assign(
+    Object.create(SigningPageComponent.prototype) as SigningPageComponent,
+    {
+      selectedRepresentation: () => selected,
+      context: () => ({
+        signer: { allow_workspace_choice: true },
+        can_sign_personally: canSignPersonally,
+        representation_options: [{ tenant_id: 'issuer' }, { tenant_id: 'other' }],
+        issuer_snapshot: { tenant_id: 'issuer' },
+        stamp_customization: { show_logo: true, logo_png_data_url: 'issuer-logo' },
+      }),
+    },
+  );
+
+  it.each([
+    ['', true, false],
+    ['personal', true, true],
+    ['personal', false, false],
+    ['other', false, true],
+    ['unavailable', true, false],
+  ] as const)('checks the explicit choice %j against the invitation', (choice, personal, expected) => {
+    expect(state(choice, personal).representationEligible()).toBe(expected);
+  });
+
+  it('uses the issuer logo only when signing for the issuer', () => {
+    expect(state('issuer').previewCustomization()?.show_logo).toBe(true);
+    expect(state('other').previewCustomization()?.logo_png_data_url).toBeNull();
+    expect(state('personal').previewCustomization()?.logo_png_data_url).toBeNull();
+  });
+});

@@ -68,6 +68,7 @@ interface BranchReview {
     .team-stamp-permissions { min-width: 0; margin: 0; padding: .65rem .8rem .8rem; border: 1px solid #e6ecf3; border-radius: .65rem; }
     .team-stamp-permissions legend { width: auto; margin: 0; padding: 0 .25rem; float: none; }
     .team-stamp-permissions > div { display: grid; gap: .65rem; }
+    .team-stamp-permission-help { margin: .15rem 0 0 1.5rem; }
     .team-member-actions { border-top: 1px solid #e6ecf3; padding-top: .85rem; }
     .team-member-actions p { margin: .35rem 0 0; }
     .team-member-actions { display: flex; flex-wrap: wrap; gap: .5rem; grid-column: 1 / -1; }
@@ -275,14 +276,19 @@ interface BranchReview {
                                   (change)="toggleStampPermission('placement', $event)" />
                                 {{ stampPermissionLabel('placement') }}
                               </label>
-                              <label class="team-seat-option">
-                                <input class="team-checkbox" type="checkbox" [checked]="draftStampAccess() === 'configure'"
-                                  (change)="toggleStampPermission('configure', $event)" />
-                                {{ stampPermissionLabel('configure') }}
-                              </label>
+                              <div>
+                                <label class="team-seat-option">
+                                  <input class="team-checkbox" type="checkbox" [checked]="draftStampAccess() === 'configure'"
+                                    aria-describedby="team-stamp-format-help" (change)="toggleStampPermission('configure', $event)" />
+                                  {{ stampPermissionLabel('configure') }}
+                                </label>
+                                <p id="team-stamp-format-help" class="muted team-stamp-permission-help">
+                                  {{ stampFormatPermissionHelp() }}
+                                </p>
+                              </div>
                               <label class="team-seat-option">
                                 <input class="team-checkbox" type="checkbox" [checked]="draftRequestLogo()"
-                                  [disabled]="draftStampAccess() !== 'configure'" (change)="setDraftRequestLogo($event)" />
+                                  [disabled]="saving()" (change)="setDraftRequestLogo($event)" />
                                 {{ requestLogoPermissionLabel() }}
                               </label>
                             }
@@ -736,10 +742,12 @@ export class TeamPageComponent implements OnInit {
     return this.local({ 'pt-BR': 'Carimbo da assinatura', en: 'Signature stamp', es: 'Sello de firma', 'ja-JP': '署名印影' });
   }
   requestLogoPermissionLabel(): string {
-    return this.local({ 'pt-BR': 'Trocar ou remover a logo por solicitação', en: 'Replace or remove the logo per request', es: 'Cambiar o quitar el logo por solicitud', 'ja-JP': '依頼ごとにロゴを変更・削除' });
+    return this.local({ 'pt-BR': 'Personalizar logo por solicitação', en: 'Customize logo per request', es: 'Personalizar el logo por solicitud', 'ja-JP': '依頼ごとにロゴをカスタマイズ' });
   }
   setDraftRequestLogo(event: Event): void {
-    this.draftRequestLogo.set((event.target as HTMLInputElement).checked);
+    const checked = (event.target as HTMLInputElement).checked;
+    if (checked) this.draftStampAccess.set('configure');
+    this.draftRequestLogo.set(checked);
     this.permissionsSaved.set(false);
   }
   branchLogoPermissionLabel(): string {
@@ -748,7 +756,15 @@ export class TeamPageComponent implements OnInit {
   stampPermissionLabel(permission: 'placement' | 'configure'): string {
     return permission === 'placement'
       ? this.local({ 'pt-BR': 'Posicionar carimbos no PDF', en: 'Position stamps on the PDF', es: 'Colocar sellos en el PDF', 'ja-JP': 'PDFに印影を配置' })
-      : this.local({ 'pt-BR': 'Configurar carimbo por solicitação', en: 'Configure stamp per request', es: 'Configurar sello por solicitud', 'ja-JP': '依頼ごとに印影を設定' });
+      : this.local({ 'pt-BR': 'Escolher o formato do carimbo', en: 'Choose the stamp format', es: 'Elegir el formato del sello', 'ja-JP': '印影の形式を選ぶ' });
+  }
+  stampFormatPermissionHelp(): string {
+    return this.local({
+      'pt-BR': 'Permite escolher carimbo completo, mínimo ou desenhado e exigir assinatura à mão. Ativa o posicionamento no PDF porque o formato é aplicado ao carimbo colocado na página.',
+      en: 'Choose a full, minimal or drawn stamp and require a handwritten signature. This also enables PDF placement, because the format applies to the stamp placed on the page.',
+      es: 'Permite elegir un sello completo, mínimo o dibujado y exigir una firma manuscrita. También activa la colocación en el PDF porque el formato se aplica al sello colocado en la página.',
+      'ja-JP': '詳細・簡易・手書きの印影を選び、手書き署名を必須にできます。形式はページに配置する印影に適用されるため、PDF上への配置も有効になります。',
+    });
   }
   toggleStampPermission(permission: 'placement' | 'configure', event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;

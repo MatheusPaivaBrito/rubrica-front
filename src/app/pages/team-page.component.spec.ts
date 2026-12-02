@@ -125,13 +125,16 @@ describe('saving member permissions', () => {
   it('delegates request logos for members of the main workspace without changing branch permissions', async () => {
     const { state, patch, save } = editor();
     state.draftRole.set('member');
-    state.draftStampAccess.set('configure');
-    state.draftRequestLogo.set(true);
+    state.draftStampAccess.set('default');
+    TeamPageComponent.prototype.setDraftRequestLogo.call(state as unknown as TeamPageComponent, {
+      target: { checked: true },
+    } as unknown as Event);
+    expect(state.draftStampAccess()).toBe('configure');
 
     await save();
 
     expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
-      edit_request_logo: true, edit_branch_logo: undefined,
+      stamp_access: 'configure', edit_request_logo: true, edit_branch_logo: undefined,
     }));
   });
 
