@@ -30,7 +30,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     created_by: 'admin@example.com', completed_at: null, signer_count: 1, signed_count: 0,
     signature_mode: 'evidence',
   };
-  const signer = { id: 'signer-1', name: 'Maria', email: 'maria@example.com', status: 'pending', signed_at: null, participant_role: 'company_representative' };
+  const signer = { id: 'signer-1', name: 'Maria', email: 'maria@example.com', status: 'pending', signed_at: null, participant_role: 'company_representative', signature_mode: 'evidence' };
   let savedDefault: unknown;
   let savedConfiguration: { placements: Array<{ page: number; signer_id: string }>; customization: null; signer_customizations?: Record<string, { require_drawn_signature: boolean }> } | undefined;
 
@@ -46,10 +46,14 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     if (path === '/signature-requests' && route.request().method() === 'GET') return json([request]);
     if (path === '/signature-requests/request-1') return json(request);
     if (path === '/signature-requests/request-1/signers') return json([signer]);
+    if (path === '/signature-requests/request-1/signers/signer-1/signature-mode' && route.request().method() === 'PUT') {
+      signer.signature_mode = route.request().postDataJSON().signature_mode;
+      return json(signer);
+    }
     if (path === '/signature-requests/request-1/representatives') return json([]);
     if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: true, branding: true, manage_branding: true, self_personal_signer: true });
     if (path === '/tenants/tenant-1/signer-contacts') return json([]);
-    if (path === '/billing/tenants/tenant-1/account') return json({ tenant_id: 'tenant-1', status: 'active', current_product_code: 'rubrica_intermediate', signatures_used: 0, free_signatures_limit: 5, signatures_remaining: 80, custom_stamp_placement: true, custom_stamp_branding: true, email_invitations: true });
+    if (path === '/billing/tenants/tenant-1/account') return json({ tenant_id: 'tenant-1', status: 'active', current_product_code: 'rubrica_intermediate', signatures_used: 0, free_signatures_limit: 5, signatures_remaining: 80, custom_stamp_placement: true, custom_stamp_branding: true, email_invitations_enabled: true });
     if (path === '/signature-requests/request-1/stamp-configuration' && route.request().method() === 'GET') return json({ placements: [], customization: null });
     if (path === '/signature-requests/request-1/stamp-configuration' && route.request().method() === 'PUT') { savedConfiguration = route.request().postDataJSON(); return json(savedConfiguration); }
     const identity = { revision: 'initial-revision', customization: null, inherited: false, can_edit: true, can_configure: true, can_restore: false };
@@ -79,6 +83,21 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
   }
   await expect(page.getByRole('searchbox', { name: 'Nome ou e-mail' })).toHaveCount(2);
+  const language = page.locator('.signer-language-picker');
+  await language.locator('summary').click();
+  const languageMenu = language.getByRole('menu');
+  await expect(languageMenu).toHaveCSS('position', 'static');
+  await languageMenu.getByRole('menuitem', { name: 'English' }).click();
+  await expect(language.locator('summary')).toContainText('English');
+  await expect(page.getByRole('heading', { name: 'Pessoa nova' })).toBeVisible();
+
+  const mode = page.locator('.signer-actions app-rubrica-select');
+  await mode.locator('summary').click();
+  await mode.getByRole('option', { name: 'Evidências Rúbrica + Carimbo do Tempo' }).click();
+  await expect(mode.locator('summary')).toContainText('Carimbo do Tempo');
+  await mode.locator('summary').click();
+  await mode.getByRole('option', { name: /sem carimbo do tempo/i }).click();
+  await expect(mode.locator('summary')).toContainText('sem carimbo do tempo');
   await page.getByRole('button', { name: /personalizar assinatura/i }).click();
   const pages = page.locator('.pdf-page');
   await expect(pages).toHaveCount(2);

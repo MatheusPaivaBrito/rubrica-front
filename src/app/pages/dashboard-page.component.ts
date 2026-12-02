@@ -2613,13 +2613,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   stampSignatureModeOptions(current?: SignatureMode): RubricaSelectOption[] {
     return [
-      ...(current === 'evidence' ? [{ value: 'evidence', label: this.signatureModeLabel('evidence'), disabled: true }] : []),
+      ...(current === 'evidence' || this.isAdmin() ? [{ value: 'evidence', label: this.signatureModeLabel('evidence'), disabled: !this.isAdmin() }] : []),
       { value: 'serpro_timestamp', label: 'Evidências Rúbrica + Carimbo do Tempo' },
       { value: 'serproid', label: 'Evidências Rúbrica + Serpro ID' },
     ];
   }
   async changeSignerSignatureMode(signer: Signer, value: string): Promise<void> {
-    if (value !== 'serpro_timestamp' && value !== 'serproid') return;
+    if (value !== 'serpro_timestamp' && value !== 'serproid' && !(value === 'evidence' && this.isAdmin())) return;
     const request = this.selectedRequest();
     if (!request || request.status !== 'draft' || signer.signature_mode === value) return;
     try {
