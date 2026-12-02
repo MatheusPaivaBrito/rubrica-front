@@ -12,7 +12,7 @@ import { SUPPORTED_COUNTRIES } from '../core/countries';
 import { RubricaSelectComponent } from '../components/rubrica-select.component';
 
 interface ReactivationCopy {
-  newDocument: string; chooseDocument: string; loading: string; eyebrow: string; title: string; help: string; suspended: string;
+  loading: string; eyebrow: string; title: string; help: string; suspended: string;
   noActiveWorkspace: string; noPersonalWorkspace: string; invitation: string; personalInvitation: string; workspaceName: string; create: string; logout: string; personal: string;
 }
 
@@ -45,14 +45,7 @@ interface ReactivationCopy {
                 <app-rubrica-select [value]="accountCountry" [options]="countryOptions()" [fitViewport]="true"
                   [ariaLabel]="i18n.text('registrationCountry')" [disabled]="submitting()" (valueChange)="accountCountry = $event" />
               </div>
-              @if (identifiers().length) {
-                <div class="form-field">
-                  <span class="field-label">{{ text().chooseDocument }}</span>
-                  <app-rubrica-select [value]="identifierChoice" [options]="identifierOptions()" [fitViewport]="true"
-                    [ariaLabel]="text().chooseDocument" [disabled]="submitting()" (valueChange)="identifierChoice = $event" />
-                </div>
-              }
-              @if (!identifiers().length || identifierChoice === 'new') {
+              @if (!identifiers().length) {
                 <div class="form-field">
                   <span class="field-label">{{ i18n.text('documentCountry') }}</span>
                   <app-rubrica-select [value]="documentCountry" [options]="countryOptions()" [fitViewport]="true"
@@ -95,7 +88,6 @@ export class AccountReactivationPageComponent implements OnInit {
   workspaceName = '';
   accountCountry = '';
   readonly identifiers = signal<AccountIdentifier[]>([]);
-  identifierChoice = '';
   documentCountry = '';
   documentType = '';
   documentValue = '';
@@ -104,14 +96,6 @@ export class AccountReactivationPageComponent implements OnInit {
     return [
       { value: '', label: this.i18n.text('chooseCountry'), disabled: true },
       ...SUPPORTED_COUNTRIES.map(item => ({ value: item.code, label: this.i18n.text(item.nameKey) })),
-    ];
-  }
-
-  identifierOptions() {
-    return [
-      { value: '', label: this.text().chooseDocument, disabled: true },
-      ...this.identifiers().map(item => ({ value: item.id, label: `${item.issuing_country} · ${item.identifier_type} ${item.masked_display}` })),
-      { value: 'new', label: this.text().newDocument },
     ];
   }
 
@@ -135,9 +119,8 @@ export class AccountReactivationPageComponent implements OnInit {
 
   ready(): boolean {
     if (this.workspaceName.trim().length < 2 || !this.accountCountry) return false;
-    if (this.identifiers().some(item => item.id === this.identifierChoice)) return true;
-    return (!this.identifiers().length || this.identifierChoice === 'new') &&
-      Boolean(this.documentCountry && this.documentType && this.documentValue.trim().length >= 4);
+    if (this.identifiers().length) return true;
+    return Boolean(this.documentCountry && this.documentType && this.documentValue.trim().length >= 4);
   }
 
   constructor(
@@ -172,21 +155,19 @@ export class AccountReactivationPageComponent implements OnInit {
     const previous = state.suspended_tenants[0];
     this.submitting.set(true);
     try {
-      if (!this.identifiers().some(item => item.id === this.identifierChoice)) {
+      if (!this.identifiers().length) {
         const identifier = await firstValueFrom(this.api.post<AccountIdentifier>('/users/me/identifiers', {
           issuing_country: this.documentCountry,
           identifier_type: this.documentType,
           value: this.documentValue.trim(),
         }));
         this.identifiers.update(items => [...items, identifier]);
-        this.identifierChoice = identifier.id;
         this.documentValue = '';
       }
       await firstValueFrom(this.api.post<TenantItem>('/tenants/personal-after-suspension', {
         name: this.workspaceName.trim(),
         default_locale: previous?.default_locale ?? this.i18n.locale(),
         country_code: this.accountCountry,
-        identifier_id: this.identifierChoice,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       }));
       await this.router.navigateByUrl(await this.auth.dashboardUrl(), { replaceUrl: true });
@@ -198,10 +179,10 @@ export class AccountReactivationPageComponent implements OnInit {
 
   text(): ReactivationCopy {
     const copy: Record<Locale, ReactivationCopy> = {
-      'pt-BR': { newDocument: 'Cadastrar outro documento', chooseDocument: 'Escolha um documento pessoal', loading:'Carregando sua conta…', eyebrow:'ACESSO À CONTA', title:'Escolha como continuar', help:'Seu acesso ao espaço empresarial foi suspenso após uma mudança de plano. Seus dados e o histórico desse espaço continuam preservados.', suspended:'Acesso suspenso', noActiveWorkspace:'Sua conta está sem um workspace ativo.', noPersonalWorkspace:'Você pode criar seu workspace pessoal e manter o acesso à empresa.', invitation:'Para voltar ao mesmo tenant ou entrar em outro, um administrador precisa reativar ou convidar esta conta.', personalInvitation:'Você também pode criar agora um espaço pessoal independente.', workspaceName:'Nome do novo espaço pessoal', create:'Criar meu espaço pessoal', logout:'Sair', personal:'Minha conta' },
-      en: { newDocument: 'Register another document', chooseDocument: 'Choose a personal document', loading:'Loading your account…', eyebrow:'ACCOUNT ACCESS', title:'Choose how to continue', help:'Your access to the business workspace was suspended after a plan change. Its data and history remain preserved.', suspended:'Access suspended', noActiveWorkspace:'Your account has no active workspace.', noPersonalWorkspace:'Create a personal workspace to use alongside your company workspace.', invitation:'To return to the same tenant or join another one, an administrator must reactivate or invite this account.', personalInvitation:'You can also create an independent personal workspace now.', workspaceName:'New personal workspace name', create:'Create my personal workspace', logout:'Sign out', personal:'My account' },
-      es: { newDocument: 'Registrar otro documento', chooseDocument: 'Elige un documento personal', loading:'Cargando tu cuenta…', eyebrow:'ACCESO A LA CUENTA', title:'Elige cómo continuar', help:'Tu acceso al espacio empresarial fue suspendido después de un cambio de plan. Sus datos e historial se conservan.', suspended:'Acceso suspendido', noActiveWorkspace:'Tu cuenta no tiene un espacio de trabajo activo.', noPersonalWorkspace:'Crea un espacio personal y conserva el acceso a la empresa.', invitation:'Para volver al mismo tenant o entrar en otro, un administrador debe reactivar o invitar esta cuenta.', personalInvitation:'También puedes crear un espacio personal independiente.', workspaceName:'Nombre del nuevo espacio personal', create:'Crear mi espacio personal', logout:'Salir', personal:'Mi cuenta' },
-      'ja-JP': { newDocument: '別の書類を登録', chooseDocument: '本人確認書類を選択', loading:'アカウントを読み込んでいます…', eyebrow:'アカウントアクセス', title:'続行方法を選択', help:'プラン変更により企業ワークスペースへのアクセスが停止されました。データと履歴は保持されています。', suspended:'アクセス停止中', noActiveWorkspace:'有効なワークスペースがありません。', noPersonalWorkspace:'会社のワークスペースへのアクセスを保持したまま、個人用スペースを作成できます。', invitation:'同じテナントに戻るか別のテナントに参加するには、管理者による再有効化または招待が必要です。', personalInvitation:'個人ワークスペースを作成することもできます。', workspaceName:'新しい個人ワークスペース名', create:'個人ワークスペースを作成', logout:'ログアウト', personal:'マイアカウント' },
+      'pt-BR': { loading:'Carregando sua conta…', eyebrow:'ACESSO À CONTA', title:'Escolha como continuar', help:'Seu acesso ao espaço empresarial foi suspenso após uma mudança de plano. Seus dados e o histórico desse espaço continuam preservados.', suspended:'Acesso suspenso', noActiveWorkspace:'Sua conta está sem um workspace ativo.', noPersonalWorkspace:'Você pode criar seu workspace pessoal e manter o acesso à empresa.', invitation:'Para voltar ao mesmo tenant ou entrar em outro, um administrador precisa reativar ou convidar esta conta.', personalInvitation:'Você também pode criar agora um espaço pessoal independente.', workspaceName:'Nome do novo espaço pessoal', create:'Criar meu espaço pessoal', logout:'Sair', personal:'Minha conta' },
+      en: { loading:'Loading your account…', eyebrow:'ACCOUNT ACCESS', title:'Choose how to continue', help:'Your access to the business workspace was suspended after a plan change. Its data and history remain preserved.', suspended:'Access suspended', noActiveWorkspace:'Your account has no active workspace.', noPersonalWorkspace:'Create a personal workspace to use alongside your company workspace.', invitation:'To return to the same tenant or join another one, an administrator must reactivate or invite this account.', personalInvitation:'You can also create an independent personal workspace now.', workspaceName:'New personal workspace name', create:'Create my personal workspace', logout:'Sign out', personal:'My account' },
+      es: { loading:'Cargando tu cuenta…', eyebrow:'ACCESO A LA CUENTA', title:'Elige cómo continuar', help:'Tu acceso al espacio empresarial fue suspendido después de un cambio de plan. Sus datos e historial se conservan.', suspended:'Acceso suspendido', noActiveWorkspace:'Tu cuenta no tiene un espacio de trabajo activo.', noPersonalWorkspace:'Crea un espacio personal y conserva el acceso a la empresa.', invitation:'Para volver al mismo tenant o entrar en otro, un administrador debe reactivar o invitar esta cuenta.', personalInvitation:'También puedes crear un espacio personal independiente.', workspaceName:'Nombre del nuevo espacio personal', create:'Crear mi espacio personal', logout:'Salir', personal:'Mi cuenta' },
+      'ja-JP': { loading:'アカウントを読み込んでいます…', eyebrow:'アカウントアクセス', title:'続行方法を選択', help:'プラン変更により企業ワークスペースへのアクセスが停止されました。データと履歴は保持されています。', suspended:'アクセス停止中', noActiveWorkspace:'有効なワークスペースがありません。', noPersonalWorkspace:'会社のワークスペースへのアクセスを保持したまま、個人用スペースを作成できます。', invitation:'同じテナントに戻るか別のテナントに参加するには、管理者による再有効化または招待が必要です。', personalInvitation:'個人ワークスペースを作成することもできます。', workspaceName:'新しい個人ワークスペース名', create:'個人ワークスペースを作成', logout:'ログアウト', personal:'マイアカウント' },
     };
     return copy[this.i18n.locale()];
   }

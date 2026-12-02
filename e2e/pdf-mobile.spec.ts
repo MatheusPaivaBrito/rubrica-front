@@ -213,7 +213,7 @@ for (const hasDocument of [false, true]) {
       }
       if (path === '/tenants/personal-after-suspension') {
         created++;
-        expect(route.request().postDataJSON()).toMatchObject({ country_code: 'JP', identifier_id: identifier.id });
+        expect(route.request().postDataJSON()).toMatchObject({ country_code: 'JP' });
         return json({});
       }
       return route.continue();
@@ -223,10 +223,8 @@ for (const hasDocument of [false, true]) {
     const create = page.getByRole('button', { name: 'Criar meu espaço pessoal' });
     await page.locator('summary[aria-label="País da conta"]').click();
     await page.getByRole('option', { name: 'Japão', exact: true }).click();
-    await expect(create).toBeDisabled();
     if (hasDocument) {
-      await page.locator('summary[aria-label="Escolha um documento pessoal"]').click();
-      await page.getByRole('option', { name: /1111/ }).click();
+      await expect(create).toBeEnabled();
     } else {
       await page.locator('summary[aria-label="País emissor do documento"]').click();
       await page.getByRole('option', { name: 'Brasil', exact: true }).click();
