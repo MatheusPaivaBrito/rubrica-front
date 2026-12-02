@@ -82,6 +82,7 @@ const documentTableColumns = [
 ];
 
 interface StampCapabilities {
+  signature_modes?: SignatureMode[];
   placement: boolean;
   branding: boolean;
   manage_branding?: boolean;
@@ -921,6 +922,7 @@ interface SignerRepresentative {
                                     ariaLabel="Modalidade de assinatura"
                                     [value]="signer.signature_mode || 'serpro_timestamp'"
                                     [options]="stampSignatureModeOptions(signer.signature_mode)"
+                                    [disabled]="stampSignatureModeOptions(signer.signature_mode).length <= 1"
                                     (valueChange)="changeSignerSignatureMode(signer, $event)"
                                   />
                                   @if (customStampPlacementEnabled()) {
@@ -2385,7 +2387,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   canEditRequestLogo(): boolean {
     const capabilities = this.stampCapabilities();
-    return capabilities?.edit_request_logo === true || capabilities?.manage_branding === true;
+    return capabilities?.edit_request_logo ?? (capabilities?.manage_branding === true);
   }
   async openStampEditor(signerId: string): Promise<void> {
     const request = this.selectedRequest();
@@ -2638,16 +2640,20 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     return this.stampSignerModes[this.stampSignerId] || 'serpro_timestamp';
   }
   stampSignatureModeOptions(current?: SignatureMode): RubricaSelectOption[] {
-    return [
-      ...(current === 'evidence' || this.isAdmin() ? [{ value: 'evidence', label: this.signatureModeLabel('evidence'), disabled: !this.isAdmin() }] : []),
-      { value: 'serpro_timestamp', label: 'Evidências Rúbrica + Carimbo do Tempo' },
-      { value: 'serproid', label: 'Evidências Rúbrica + Serpro ID' },
-    ];
+    const available = this.stampCapabilities()?.signature_modes
+      ?? (this.isAdmin() ? ['evidence', 'serpro_timestamp', 'serproid'] : ['serpro_timestamp', 'serproid']);
+    const modes: SignatureMode[] = ['evidence', 'serpro_timestamp', 'serproid'];
+    return modes.filter(mode => mode === current || available.includes(mode)).map(mode => ({
+      value: mode,
+      label: this.signatureModeLabel(mode),
+      disabled: !available.includes(mode),
+    }));
   }
   async changeSignerSignatureMode(signer: Signer, value: string): Promise<void> {
     if (value !== 'serpro_timestamp' && value !== 'serproid' && !(value === 'evidence' && this.isAdmin())) return;
     const request = this.selectedRequest();
-    if (!request || !this.canEditDraft() || signer.signature_mode === value) return;
+    if (!request || !this.canEditDraft() || signer.signature_mode === value
+      || !this.stampSignatureModeOptions(signer.signature_mode).some(option => option.value === value && !option.disabled)) return;
     try {
       const updated = await firstValueFrom(this.api.put<Signer>(this.workspacePath(`/signature-requests/${request.id}/signers/${signer.id}/signature-mode`), { signature_mode: value }));
       this.signers.update((items) => items.map((item) => item.id === updated.id ? { ...item, signature_mode: updated.signature_mode } : item));

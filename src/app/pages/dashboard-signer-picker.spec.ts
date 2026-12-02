@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SignatureMode } from '../core/models';
 import { DashboardPageComponent } from './dashboard-page.component';
 
 const representative = { member_id: 'membership', tenant_id: 'company', email: 'member@example.test', name: 'Representante' };
@@ -12,7 +13,7 @@ function fixture() {
   const component = Object.assign(Object.create(DashboardPageComponent.prototype), {
     signerRepresentatives: signal([representative]),
     signerContacts: signal([external]),
-    stampCapabilities: signal<{ placement: boolean; branding: boolean; self_personal_signer?: boolean } | null>(null),
+    stampCapabilities: signal<{ placement: boolean; branding: boolean; self_personal_signer?: boolean; signature_modes?: SignatureMode[] } | null>(null),
     signers: signal<{ email: string }[]>([]),
     submitting: signal(false),
     signerLocale: 'pt-BR',
@@ -64,6 +65,15 @@ describe('seleção de signatários no dashboard', () => {
     expect(component.stampActionLabel()).toBe('Posicionar carimbo');
     component.stampCapabilities.set({ placement: true, branding: true });
     expect(component.stampActionLabel()).toBe('Personalizar assinatura');
+  });
+
+  it('oferece só a modalidade autorizada no plano pessoal gratuito', () => {
+    const { component } = fixture();
+    component.stampCapabilities.set({ placement: true, branding: true, signature_modes: ['evidence'] });
+    const options = component.stampSignatureModeOptions('evidence');
+    expect(options.map(({ value, disabled }) => ({ value, disabled }))).toEqual([
+      { value: 'evidence', disabled: false },
+    ]);
   });
 
   it('adiciona a conta autenticada sem mandar nome ou e-mail e desabilita a repetição', async () => {

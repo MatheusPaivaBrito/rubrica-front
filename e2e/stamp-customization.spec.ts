@@ -53,7 +53,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
       return json(signer);
     }
     if (path === '/signature-requests/request-1/representatives') return json([]);
-    if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: allowPlacement, branding: true, manage_branding: true, self_personal_signer: true });
+    if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: allowPlacement, branding: true, manage_branding: true, self_personal_signer: true, signature_modes: ['evidence', 'serpro_timestamp', 'serproid'] });
     if (path === '/tenants/tenant-1/signer-contacts') return json([]);
     if (path === '/billing/tenants/tenant-1/account') return json({ tenant_id: 'tenant-1', status: 'active', current_product_code: 'rubrica_intermediate', signatures_used: 0, free_signatures_limit: 5, signatures_remaining: 80, custom_stamp_placement: true, custom_stamp_branding: true, email_invitations_enabled: true });
     if (path === '/signature-requests/request-1/stamp-configuration' && route.request().method() === 'GET') return json({ placements: [], customization: null });
@@ -99,8 +99,8 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
 
   const mode = page.locator('.signer-actions app-rubrica-select');
   await mode.locator('summary').click();
-  await mode.getByRole('option', { name: 'Evidências Rúbrica + Carimbo do Tempo' }).click();
-  await expect(mode.locator('summary')).toContainText('Carimbo do Tempo');
+  await mode.getByRole('option', { name: /Evidências \+ carimbo do tempo SERPRO/i }).click();
+  await expect(mode.locator('summary')).toContainText(/carimbo do tempo/i);
   await mode.locator('summary').click();
   await mode.getByRole('option', { name: /sem carimbo do tempo/i }).click();
   await expect(mode.locator('summary')).toContainText('sem carimbo do tempo');
