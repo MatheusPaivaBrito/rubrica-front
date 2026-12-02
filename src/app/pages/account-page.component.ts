@@ -90,6 +90,16 @@ interface IdentityOption { value: string; label: MessageKey }
       } @else {
         <form class="form" (ngSubmit)="activateAccount()">
           <p class="muted">{{ i18n.text('activationHelp') }}</p>
+          @if (activationCountryRequired) {
+            <label>{{ i18n.text('registrationCountry') }}
+              <select name="activationCountry" [(ngModel)]="accountCountry" required>
+                <option value="">{{ i18n.text('chooseCountry') }}</option>
+                @for (item of supportedCountries; track item.code) {
+                  <option [value]="item.code">{{ i18n.text(item.nameKey) }}</option>
+                }
+              </select>
+            </label>
+          }
           @if (activationIdentityRequired) {
             <label>{{ i18n.text('cpf') }} <input name="activationCpf" [ngModel]="documentValue" (ngModelChange)="documentValueChanged($event)" placeholder="000.000.000-00" maxlength="14" inputmode="numeric" required autocomplete="off" /></label>
             <p class="field-help">O CPF será usado para validar assinaturas feitas com Serpro ID.</p>
@@ -98,7 +108,7 @@ interface IdentityOption { value: string; label: MessageKey }
           <ng-container [ngTemplateOutlet]="passwordRules" />
           <app-password-field name="passwordConfirmation" [(ngModel)]="passwordConfirmation" [label]="i18n.text('confirmPassword')" autocomplete="new-password" [minlength]="8" [maxlength]="128" required />
           <p class="password-match" [class.met]="passwordsMatch()"><i class="bi" [class.bi-check-circle-fill]="passwordsMatch()" [class.bi-circle]="!passwordsMatch()"></i>{{ i18n.text('passwordsMustMatch') }}</p>
-          <button class="button" [disabled]="!passwordMeetsPolicy() || !passwordsMatch() || (activationIdentityRequired && documentValue.replaceAll('.', '').replace('-', '').length !== 11)">{{ i18n.text('activateAccount') }}</button>
+          <button class="button" [disabled]="!passwordMeetsPolicy() || !passwordsMatch() || (activationCountryRequired && !accountCountry) || (activationIdentityRequired && documentValue.replaceAll('.', '').replace('-', '').length !== 11)">{{ i18n.text('activateAccount') }}</button>
         </form>
       }
       <ng-template #passwordRules>
@@ -134,6 +144,7 @@ export class AccountPageComponent implements OnInit {
   readonly passwordPattern = '(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9\\s]).{8,128}';
   returnUrl: string | null = null;
   activationIdentityRequired = false;
+  activationCountryRequired = false;
   private token = '';
 
   constructor(private readonly route: ActivatedRoute, private readonly router: Router, private readonly api: ApiService, private readonly feedback: FeedbackService, readonly i18n: I18nService) {}
@@ -143,6 +154,7 @@ export class AccountPageComponent implements OnInit {
     this.token = this.route.snapshot.queryParamMap.get('token') ?? '';
     const candidate = this.route.snapshot.queryParamMap.get('returnUrl');
     this.returnUrl = candidate?.startsWith('/signing/') ? candidate : null;
+    this.activationCountryRequired = this.route.snapshot.queryParamMap.get('country') === 'required';
     this.activationIdentityRequired = this.route.snapshot.queryParamMap.get('identity') === 'required';
     if (this.activationIdentityRequired) { this.country = 'BR'; this.documentType = 'BR_CPF'; }
     const titleKeys: Record<string, MessageKey> = { register: 'createAccount', 'forgot-password': 'recovery', 'reset-password': 'newPassword', 'verify-email': 'verifyEmail' };
@@ -150,7 +162,7 @@ export class AccountPageComponent implements OnInit {
   }
 
   documentOptions(): IdentityOption[] {
-    if (this.country === 'BR') return [{ value: 'BR_CPF', label: 'cpf' }, { value: 'BR_CNPJ', label: 'cnpj' }, { value: 'PASSPORT', label: 'passport' }, { value: 'OTHER', label: 'other' }];
+    if (this.country === 'BR') return [{ value: 'BR_CPF', label: 'cpf' }, { value: 'PASSPORT', label: 'passport' }, { value: 'OTHER', label: 'other' }];
     if (this.country === 'PT') return [{ value: 'PT_NIF', label: 'nif' }, { value: 'PASSPORT', label: 'passport' }, { value: 'OTHER', label: 'other' }];
     if (this.country === 'JP') return [{ value: 'PASSPORT', label: 'passport' }, { value: 'RESIDENCE_CARD', label: 'residenceCard' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }, { value: 'OTHER', label: 'other' }];
     return [{ value: 'PASSPORT', label: 'passport' }, { value: 'NATIONAL_ID', label: 'nationalId' }, { value: 'RESIDENCE_CARD', label: 'residenceCard' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }, { value: 'TAX_ID', label: 'taxId' }, { value: 'OTHER', label: 'other' }];
@@ -240,6 +252,7 @@ export class AccountPageComponent implements OnInit {
     const activated = await this.action('/auth/verify-email', {
       token: this.token,
       new_password: this.password,
+      country_code: this.activationCountryRequired ? this.accountCountry : null,
       identity_document_type: this.activationIdentityRequired ? 'BR_CPF' : null,
       identity_document_country: this.activationIdentityRequired ? 'BR' : null,
       identity_document_value: this.activationIdentityRequired ? this.documentValue : null,

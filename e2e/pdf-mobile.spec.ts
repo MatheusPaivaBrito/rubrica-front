@@ -193,8 +193,10 @@ test('cadastro exige país da conta e documento em campos independentes', async 
   expect(registration['country_code']).toBe('BR');
 });
 
-for (const hasDocument of [false, true]) {
-  test(`exige um documento pessoal ao criar workspace (já cadastrado: ${hasDocument})`, async ({ page }) => {
+for (const [hasName, hasCountry, hasDocument] of [
+  [true, true, true], [false, true, true], [true, false, true], [true, true, false], [false, false, false],
+]) {
+  test(`completa o perfil antes de criar workspace (${hasName}, ${hasCountry}, ${hasDocument})`, async ({ page }) => {
     const identifier = { id: 'personal-identifier', issuing_country: 'BR', identifier_type: 'BR_CPF', masked_display: '•••1111', verification_status: 'format_valid' };
     let added = 0;
     let created = 0;
@@ -205,6 +207,11 @@ for (const hasDocument of [false, true]) {
       if (path === '/access-control/context') return json({ version: 2, subject: 'member@example.test', account_public_slug: 'member', preferred_locale: 'pt-BR' });
       if (path === '/tenants') return json([]);
       if (path === '/tenants/access-state') return json({ can_create_personal_tenant: true, suspended_tenants: [] });
+      if (path === '/users/me/personal-profile') {
+        if (route.request().method() === 'GET') return json({ name: hasName ? 'Maria' : null, country_code: hasCountry ? 'JP' : null });
+        expect(route.request().postDataJSON()).toEqual({ ...(!hasName && { name: 'Maria' }), ...(!hasCountry && { country_code: 'JP' }) });
+        return json({ name: 'Maria', country_code: 'JP' });
+      }
       if (path === '/users/me/identifiers') {
         if (route.request().method() === 'GET') return json(hasDocument ? [identifier] : []);
         added++;
@@ -213,7 +220,7 @@ for (const hasDocument of [false, true]) {
       }
       if (path === '/tenants/personal-after-suspension') {
         created++;
-        expect(route.request().postDataJSON()).toMatchObject({ country_code: 'JP' });
+        expect(route.request().postDataJSON()).not.toHaveProperty('country_code');
         return json({});
       }
       return route.continue();
@@ -221,8 +228,15 @@ for (const hasDocument of [false, true]) {
 
     await page.goto('/reactivate-account');
     const create = page.getByRole('button', { name: 'Criar meu espaço pessoal' });
-    await page.locator('summary[aria-label="País da conta"]').click();
-    await page.getByRole('option', { name: 'Japão', exact: true }).click();
+    const name = page.locator('[name="workspaceName"]');
+    const country = page.locator('summary[aria-label="País da conta"]');
+    if (hasName) await expect(name).toHaveCount(0);
+    else await name.fill('Maria');
+    if (hasCountry) await expect(country).toHaveCount(0);
+    else {
+      await country.click();
+      await page.getByRole('option', { name: 'Japão', exact: true }).click();
+    }
     if (hasDocument) {
       await expect(create).toBeEnabled();
     } else {

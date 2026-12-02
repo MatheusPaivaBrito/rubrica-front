@@ -39,12 +39,16 @@ interface ReactivationCopy {
           @if (state()?.can_create_personal_tenant) {
             <form class="form" (ngSubmit)="createPersonal()">
               <p>{{ text().personalInvitation }}</p>
-              <label>{{ text().workspaceName }}<input name="workspaceName" [(ngModel)]="workspaceName" required minlength="2" maxlength="160" /></label>
+              @if (!profile()?.name) {
+              <label>{{ i18n.text('name') }}<input name="workspaceName" [(ngModel)]="workspaceName" required minlength="2" maxlength="180" /></label>
+              }
+              @if (!profile()?.country_code) {
               <div class="form-field">
                 <span class="field-label">{{ i18n.text('registrationCountry') }}</span>
                 <app-rubrica-select [value]="accountCountry" [options]="countryOptions()" [fitViewport]="true"
                   [ariaLabel]="i18n.text('registrationCountry')" [disabled]="submitting()" (valueChange)="accountCountry = $event" />
               </div>
+              }
               @if (!identifiers().length) {
                 <div class="form-field">
                   <span class="field-label">{{ i18n.text('documentCountry') }}</span>
@@ -85,6 +89,7 @@ export class AccountReactivationPageComponent implements OnInit {
   readonly loading = signal(true);
   readonly submitting = signal(false);
   readonly state = signal<TenantAccessState | null>(null);
+  readonly profile = signal<{ name: string | null; country_code: string | null } | null>(null);
   workspaceName = '';
   accountCountry = '';
   readonly identifiers = signal<AccountIdentifier[]>([]);
@@ -140,11 +145,16 @@ export class AccountReactivationPageComponent implements OnInit {
       if (tenants.some(tenant => tenant.kind !== 'business')) { await this.router.navigateByUrl(await this.auth.dashboardUrl(), { replaceUrl: true }); return; }
       const state = await firstValueFrom(this.api.get<TenantAccessState>('/tenants/access-state'));
       if (state.can_create_personal_tenant) {
-        const identifiers = await firstValueFrom(this.api.get<AccountIdentifier[]>('/users/me/identifiers'));
+        const [profile, identifiers] = await Promise.all([
+          firstValueFrom(this.api.get<{ name: string | null; country_code: string | null }>('/users/me/personal-profile')),
+          firstValueFrom(this.api.get<AccountIdentifier[]>('/users/me/identifiers')),
+        ]);
+        this.profile.set(profile);
+        this.workspaceName = profile.name ?? '';
+        this.accountCountry = profile.country_code ?? '';
         this.identifiers.set(identifiers.filter(item => item.verification_status !== 'legacy' && item.identifier_type !== 'BR_CNPJ'));
       }
       this.state.set(state);
-      this.workspaceName = context.subject.split('@')[0] || this.text().personal;
     } catch (error) { await this.feedback.error(error); }
     finally { this.loading.set(false); }
   }
@@ -164,10 +174,15 @@ export class AccountReactivationPageComponent implements OnInit {
         this.identifiers.update(items => [...items, identifier]);
         this.documentValue = '';
       }
+      if (!this.profile()?.name || !this.profile()?.country_code) {
+        const profile = await firstValueFrom(this.api.patch<{ name: string | null; country_code: string | null }>('/users/me/personal-profile', {
+          name: this.profile()?.name ? undefined : this.workspaceName.trim(),
+          country_code: this.profile()?.country_code ? undefined : this.accountCountry,
+        }));
+        this.profile.set(profile);
+      }
       await firstValueFrom(this.api.post<TenantItem>('/tenants/personal-after-suspension', {
-        name: this.workspaceName.trim(),
         default_locale: previous?.default_locale ?? this.i18n.locale(),
-        country_code: this.accountCountry,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       }));
       await this.router.navigateByUrl(await this.auth.dashboardUrl(), { replaceUrl: true });
