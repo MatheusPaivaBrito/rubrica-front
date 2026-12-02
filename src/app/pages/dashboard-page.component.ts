@@ -930,12 +930,6 @@ interface SignerRepresentative {
                                   }
                                 </div>
                               }
-                              @if (canApproveWorkspaceChoice(signer)) {
-                                <button type="button" class="button secondary compact" [disabled]="submitting()"
-                                  (click)="updateWorkspaceChoice(signer)">
-                                  {{ i18n.text(signer.allow_workspace_choice ? 'requirePersonalSigning' : 'allowCompanyRepresentation') }}
-                                </button>
-                              }
                               @if (signer.signed_at) {
                                 <small>{{
                                   i18n.text('signedAt', { date: i18n.formatDate(signer.signed_at) })
@@ -980,11 +974,6 @@ interface SignerRepresentative {
                             </button>
                           </section>
                         }
-                        <label class="team-seat-option">
-                          <input type="checkbox" [ngModel]="allowWorkspaceChoice" (ngModelChange)="allowWorkspaceChoice = $event"
-                            [disabled]="submitting()" />
-                          {{ i18n.text('allowWorkspaceChoice') }}
-                        </label>
                         <section class="signer-entry">
                           <h4><i class="bi bi-people" aria-hidden="true"></i>{{ signerSectionLabel('known') }}</h4>
                           <label>{{ i18n.text('nameOrEmail') }}
@@ -1514,7 +1503,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }));
   signerName = '';
   signerEmail = '';
-  allowWorkspaceChoice = false;
   signerLocale: 'pt-BR' | 'en' | 'es' | 'ja-JP' = 'en';
   title = '';
   expiresAt = '';
@@ -2030,7 +2018,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.contactSearch.set('');
     this.signerName = '';
     this.signerEmail = '';
-    this.allowWorkspaceChoice = false;
     this.signerLocale = this.i18n.locale();
     this.searchSignerContacts('');
     this.representativeSearch.set('');
@@ -2334,7 +2321,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           participant_role: representative ? 'company_representative' : 'external_signer',
           represented_tenant_id: representative?.tenant_id ?? null,
           representative_member_id: representative?.member_id ?? null,
-          ...(!representative && this.allowWorkspaceChoice ? { allow_workspace_choice: true } : {}),
+          allow_workspace_choice: true,
         }),
       );
       if (!this.isCurrentRequestDetails(request.id, run)) return;
@@ -2383,26 +2370,6 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   canEditDraft(): boolean {
     return this.selectedRequest()?.status === 'draft' && this.stampCapabilities() !== null;
-  }
-  canApproveWorkspaceChoice(signer: Signer): boolean {
-    const request = this.selectedRequest();
-    return Boolean(request && (this.canEditDraft() || request.status === 'open') &&
-      request.created_by.toLowerCase() === this.auth.context()?.subject.toLowerCase() &&
-      ['pending', 'viewed'].includes(signer.status) && !signer.represented_tenant_id);
-  }
-  async updateWorkspaceChoice(signer: Signer): Promise<void> {
-    const request = this.selectedRequest();
-    if (!request || this.submitting() || !this.canApproveWorkspaceChoice(signer)) return;
-    const run = this.requestDetailsRun;
-    await this.run(async () => {
-      const updated = await firstValueFrom(this.api.put<Signer>(
-        `/signature-requests/${request.id}/signers/${signer.id}/workspace-choice`,
-        { allow_workspace_choice: !signer.allow_workspace_choice },
-      ));
-      if (this.isCurrentRequestDetails(request.id, run)) {
-        this.signers.update(items => items.map(item => item.id === updated.id ? updated : item));
-      }
-    });
   }
   customStampPlacementEnabled(): boolean {
     return this.stampCapabilities()?.placement === true;

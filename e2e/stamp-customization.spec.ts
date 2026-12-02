@@ -85,6 +85,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
   }
   await expect(page.getByRole('searchbox', { name: 'Nome ou e-mail' })).toHaveCount(2);
+  await expect(page.getByRole('checkbox', { name: /represente um workspace/ })).toHaveCount(0);
   const language = page.locator('.signer-language-picker');
   await language.locator('summary').click();
   const languageMenu = language.getByRole('menu');
