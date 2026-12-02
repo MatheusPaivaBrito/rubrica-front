@@ -991,7 +991,7 @@ interface SignerRepresentative {
                         </section>
                         @if (selectedTenant()?.kind === 'business') {
                           <section class="signer-entry">
-                            <h4><i class="bi bi-building" aria-hidden="true"></i>{{ companyRepresentativeLabel() }}</h4>
+                            <h4><i class="bi bi-building" aria-hidden="true"></i>{{ signerSectionLabel('workspace') }}</h4>
                             <small class="muted">{{ representativeHelp() }}</small>
                             <label>{{ i18n.text('nameOrEmail') }}
                               <input type="search" [ngModel]="representativeSearch()" (ngModelChange)="representativeSearch.set($event)"
@@ -1862,7 +1862,10 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       this.matchesSignerSearch(`${this.signerRepresentativeLabel(item)} ${item.name}`, item.email, this.representativeSearch()),
     );
   }
-  signerSectionLabel(section: 'known' | 'new'): string {
+  signerSectionLabel(section: 'known' | 'new' | 'workspace'): string {
+    if (section === 'workspace') {
+      return this.localized({ 'pt-BR': 'Pessoas do workspace', en: 'Workspace members', es: 'Personas del espacio', 'ja-JP': 'ワークスペースのメンバー' });
+    }
     return section === 'known'
       ? this.localized({ 'pt-BR': 'Convidar novamente', en: 'Invite again', es: 'Volver a invitar', 'ja-JP': '再招待' })
       : this.localized({ 'pt-BR': 'Pessoa nova', en: 'New person', es: 'Persona nueva', 'ja-JP': '新しい署名者' });

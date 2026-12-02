@@ -80,7 +80,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const mobileSummary = page.locator('.request-mobile-summary:visible');
   if (await mobileSummary.count()) await mobileSummary.click();
   await page.getByRole('button', { name: /detalhes/i }).click();
-  for (const section of ['Eu mesmo', 'Convidar novamente', 'Pessoa nova', 'Representante da empresa']) {
+  for (const section of ['Eu mesmo', 'Convidar novamente', 'Pessoa nova', 'Pessoas do workspace']) {
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
   }
   await expect(page.getByRole('searchbox', { name: 'Nome ou e-mail' })).toHaveCount(2);
