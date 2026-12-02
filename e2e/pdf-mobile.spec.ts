@@ -75,11 +75,15 @@ test('exibe arquivo no painel e na assinatura sem leitor nativo', async ({ page 
   }, { legacy: scenario.legacy });
 
   await page.route('**/*', async route => {
-    const path = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    const path = url.pathname;
     const json = (value: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
     if (path === '/auth/refresh') return json({ access_token: 'e2e-token' });
     if (path === '/access-control/context') return json({ version: 2, account_public_slug: 'tester', subject: 'tester', preferred_locale: 'pt-BR', mfa_enabled: true, mfa_setup_required: false, roles: ['signature_operator'], permission_keys: ['documents:read', 'documents:write', 'signature_requests:read', 'signature_requests:write', 'signing:read', 'signing:write'] });
     if (path === '/tenants') return json([{ id: 'tenant-1', name: 'Teste', slug: 'teste', kind: 'business', role: 'member', currency: 'BRL' }]);
+    if (['/documents', '/signature-requests', '/documents/doc-1/preview'].includes(path)) {
+      expect(url.searchParams.get('workspace_id')).toBe('tenant-1');
+    }
     if (path === '/documents') return json([document]);
     if (path === '/signature-requests') return json([]);
     if (path === '/signing/links/token-1') return json({ request, signer, document_title: document.title, original_filename: scenario.filename, account_country: 'JP', stamp: null, viewer_mode: 'signer', can_sign_personally: true, representation_options: [{ tenant_id: 'branch-north', display_name: 'Filial Norte', registration_masked: '••42' }, { tenant_id: 'branch-south', display_name: 'Filial Sul', registration_masked: '••43' }] });

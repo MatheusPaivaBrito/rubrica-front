@@ -2059,14 +2059,14 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
 
   preview(document: DocumentItem): Promise<void> {
     return this.openPdfPreview(
-      document, this.i18n.text('originalDocument'), `/documents/${document.id}/preview?version=${document.version}`,
+      document, this.i18n.text('originalDocument'), this.workspacePath(`/documents/${document.id}/preview?version=${document.version}`),
     );
   }
   async previewSignedRequest(): Promise<void> {
     const request = this.selectedRequest();
     const document = this.documents().find((item) => item.id === request?.document_id);
     if (!request || !document) return;
-    await this.openPdfPreview(document, this.i18n.text('stampedPdf'), `/signature-requests/${request.id}/signed-document`);
+    await this.openPdfPreview(document, this.i18n.text('stampedPdf'), this.workspacePath(`/signature-requests/${request.id}/signed-document`));
   }
   private async openPdfPreview(document: DocumentItem, heading: string, path: string): Promise<void> {
     const run = Symbol();
@@ -2123,7 +2123,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (!result.isConfirmed) return;
     this.submitting.set(true);
     try {
-      await firstValueFrom(this.api.delete(`/documents/${document.id}`));
+      await firstValueFrom(this.api.delete(this.workspacePath(`/documents/${document.id}`)));
       this.removeDeletedDocument(document.id);
     } catch (error) {
       const conflict = this.activeRequestConflict(error);
@@ -2142,7 +2142,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       });
       if (!forced.isConfirmed) return;
       try {
-        await firstValueFrom(this.api.delete(`/documents/${document.id}?force=true`));
+        await firstValueFrom(this.api.delete(this.workspacePath(`/documents/${document.id}?force=true`)));
         this.removeDeletedDocument(document.id);
       } catch (forcedError) {
         await this.feedback.error(forcedError);
@@ -2170,7 +2170,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       const file = this.file;
       const content = await file.arrayBuffer();
       await firstValueFrom(
-        this.api.postFile<DocumentItem>('/documents', content, file.type || 'application/pdf', {
+        this.api.postFile<DocumentItem>(this.workspacePath('/documents'), content, file.type || 'application/pdf', {
           organization_id: destination.slug,
           title: this.title,
           filename: file.name,
@@ -2199,7 +2199,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (!document || !this.expiresAt) return;
     await this.run(async () => {
       const request = await firstValueFrom(
-        this.api.post<SignatureRequest>('/signature-requests', {
+        this.api.post<SignatureRequest>(this.workspacePath('/signature-requests'), {
           document_id: document.id,
           expires_at: dateTime.toUtcIso(this.expiresAt),
         }),
@@ -2245,7 +2245,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (!parent || !this.reopenExpiresAt || this.reopenReason.trim().length < 5) return;
     await this.run(async () => {
       const reopened = await firstValueFrom(
-        this.api.post<SignatureRequest>(`/signature-requests/${parent.id}/reopen`, {
+        this.api.post<SignatureRequest>(this.workspacePath(`/signature-requests/${parent.id}/reopen`), {
           expires_at: dateTime.toUtcIso(this.reopenExpiresAt),
           reason: this.reopenReason.trim(),
           pending_signer_ids: [...this.reopenSignerIds],
@@ -2313,8 +2313,8 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     await this.run(async () => {
       const created = await firstValueFrom(
         self
-          ? this.api.post<Signer>(`/signature-requests/${request.id}/signers/self`, { preferred_locale: this.signerLocale })
-          : this.api.post<Signer>(`/signature-requests/${request.id}/signers`, {
+          ? this.api.post<Signer>(this.workspacePath(`/signature-requests/${request.id}/signers/self`), { preferred_locale: this.signerLocale })
+          : this.api.post<Signer>(this.workspacePath(`/signature-requests/${request.id}/signers`), {
           name: candidate.name.trim(),
           email: candidate.email.trim().toLowerCase(),
           preferred_locale: this.signerLocale,
@@ -2353,7 +2353,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
             confirmButtonColor: '#a82035',
           });
           if (invite.isConfirmed && this.isCurrentRequestDetails(request.id, run)) {
-            await firstValueFrom(this.api.post(`/signature-requests/${request.id}/signers/${created.id}/account-invitation`, {}));
+            await firstValueFrom(this.api.post(this.workspacePath(`/signature-requests/${request.id}/signers/${created.id}/account-invitation`), {}));
             await this.loadSigners(request.id);
             if (this.isCurrentRequestDetails(request.id, run)) {
               await this.feedback.success(`Convite enviado para ${created.email}.`);
@@ -2363,7 +2363,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       }
       if (!this.isCurrentRequestDetails(request.id, run)) return;
       const refreshed = await firstValueFrom(
-        this.api.get<SignatureRequest>(`/signature-requests/${request.id}`),
+        this.api.get<SignatureRequest>(this.workspacePath(`/signature-requests/${request.id}`)),
       );
       if (this.isCurrentRequestDetails(request.id, run)) this.updateRequest(refreshed);
     });
@@ -2394,9 +2394,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     await this.run(async () => {
       const [configuration, pdf] = await Promise.all([
         firstValueFrom(
-          this.api.get<StampConfiguration>(`/signature-requests/${request.id}/stamp-configuration`),
+          this.api.get<StampConfiguration>(this.workspacePath(`/signature-requests/${request.id}/stamp-configuration`)),
         ),
-        firstValueFrom(this.api.getArrayBuffer(`/documents/${request.document_id}/preview?version=${request.document_version}`)),
+        firstValueFrom(this.api.getArrayBuffer(this.workspacePath(`/documents/${request.document_id}/preview?version=${request.document_version}`))),
       ]);
       if (!this.isCurrentRequestDetails(request.id, run)) return;
       const legacyCustomization = configuration.customization;
@@ -2535,7 +2535,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     await this.run(async () => {
       await firstValueFrom(
         this.api.put<StampConfiguration>(
-          `/signature-requests/${request.id}/stamp-configuration`,
+          this.workspacePath(`/signature-requests/${request.id}/stamp-configuration`),
           payload,
         ),
       );
@@ -2649,7 +2649,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const request = this.selectedRequest();
     if (!request || !this.canEditDraft() || signer.signature_mode === value) return;
     try {
-      const updated = await firstValueFrom(this.api.put<Signer>(`/signature-requests/${request.id}/signers/${signer.id}/signature-mode`, { signature_mode: value }));
+      const updated = await firstValueFrom(this.api.put<Signer>(this.workspacePath(`/signature-requests/${request.id}/signers/${signer.id}/signature-mode`), { signature_mode: value }));
       this.signers.update((items) => items.map((item) => item.id === updated.id ? { ...item, signature_mode: updated.signature_mode } : item));
     } catch (error) {
       await this.feedback.error(error);
@@ -2704,7 +2704,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   stampSignerRepresentation(): string {
     const signer = this.signers().find((item) => item.id === this.stampSignerId);
-    const organization = signer?.representation_snapshot || this.selectedRequest()?.issuer_snapshot;
+    const organization = signer?.representation_snapshot;
     return organization
       ? [organization.legal_name || organization.name, organization.registration_masked]
           .filter(Boolean)
@@ -2774,13 +2774,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (!result.isConfirmed) return;
     await this.run(async () => {
       const opened = await firstValueFrom(
-        this.api.post<SignatureRequest>(`/signature-requests/${request.id}/open`, {
+        this.api.post<SignatureRequest>(this.workspacePath(`/signature-requests/${request.id}/open`), {
           signature_mode: 'serpro_timestamp',
         }),
       );
       this.updateRequest(opened);
       const link = await firstValueFrom(
-        this.api.post<SigningLink>(`/signature-requests/${request.id}/signing-link`, {}),
+        this.api.post<SigningLink>(this.workspacePath(`/signature-requests/${request.id}/signing-link`), {}),
       );
       await this.storeSigningLink(request.id, link.signing_url);
     });
@@ -2906,7 +2906,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     }
     await this.run(async () => {
       const link = await firstValueFrom(
-        this.api.post<SigningLink>(`/signature-requests/${request.id}/signing-link`, {}),
+        this.api.post<SigningLink>(this.workspacePath(`/signature-requests/${request.id}/signing-link`), {}),
       );
       await this.storeSigningLink(request.id, link.signing_url);
     });
@@ -2987,10 +2987,14 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       ? { count: Number(response.error.active_request_count) || 1 }
       : null;
   }
+  private workspacePath(path: string): string {
+    if (!this.tenantId) return path;
+    return `${path}${path.includes('?') ? '&' : '?'}workspace_id=${encodeURIComponent(this.tenantId)}`;
+  }
   private async reload(): Promise<void> {
     const [documents, requests] = await Promise.all([
-      firstValueFrom(this.api.get<DocumentItem[]>('/documents')),
-      firstValueFrom(this.api.get<SignatureRequest[]>('/signature-requests')),
+      firstValueFrom(this.api.get<DocumentItem[]>(this.workspacePath('/documents'))),
+      firstValueFrom(this.api.get<SignatureRequest[]>(this.workspacePath('/signature-requests'))),
     ]);
     this.documents.set(documents);
     this.requests.set(
@@ -2999,14 +3003,14 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   private async loadSigners(requestId: string): Promise<void> {
     const run = this.requestDetailsRun;
-    const signers = await firstValueFrom(this.api.get<Signer[]>(`/signature-requests/${requestId}/signers`));
+    const signers = await firstValueFrom(this.api.get<Signer[]>(this.workspacePath(`/signature-requests/${requestId}/signers`)));
     if (this.isCurrentRequestDetails(requestId, run)) this.signers.set(signers);
   }
   private async loadStampCapabilities(requestId: string): Promise<void> {
     const run = this.requestDetailsRun;
     try {
       const capabilities = await firstValueFrom(
-        this.api.get<StampCapabilities>(`/signature-requests/${requestId}/stamp-capabilities`),
+        this.api.get<StampCapabilities>(this.workspacePath(`/signature-requests/${requestId}/stamp-capabilities`)),
       );
       if (this.isCurrentRequestDetails(requestId, run)) this.stampCapabilities.set(capabilities);
     } catch {
@@ -3017,7 +3021,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const run = this.requestDetailsRun;
     if (this.selectedTenant()?.kind !== 'business') return;
     const representatives = await firstValueFrom(
-      this.api.get<SignerRepresentative[]>(`/signature-requests/${requestId}/representatives`),
+      this.api.get<SignerRepresentative[]>(this.workspacePath(`/signature-requests/${requestId}/representatives`)),
     );
     if (this.isCurrentRequestDetails(requestId, run)) this.signerRepresentatives.set(representatives);
   }
@@ -3052,9 +3056,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   private async loadAdminRequestDetails(request: SignatureRequest): Promise<void> {
     const run = this.requestDetailsRun;
     const [link, evidence] = await Promise.allSettled([
-      firstValueFrom(this.api.get<SigningLink>(`/signature-requests/${request.id}/signing-link`)),
+      firstValueFrom(this.api.get<SigningLink>(this.workspacePath(`/signature-requests/${request.id}/signing-link`))),
       firstValueFrom(
-        this.api.get<SignatureEvidence[]>(`/signature-requests/${request.id}/evidence`),
+        this.api.get<SignatureEvidence[]>(this.workspacePath(`/signature-requests/${request.id}/evidence`)),
       ),
     ]);
     if (!this.isCurrentRequestDetails(request.id, run)) return;

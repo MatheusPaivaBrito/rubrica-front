@@ -34,6 +34,7 @@ import { LanguagePickerComponent } from '../components/language-picker.component
             [documentEndpoint]="documentEndpoint()"
             [signerName]="context()!.signer.name"
             [signerIdentity]="identityLabel()"
+            [signerRepresentation]="stampRepresentationLabel()"
             [signerCountry]="signerCountry()"
             [stampDate]="context()!.signer.signed_at || stampPreviewDate"
             [placement]="placement()"
@@ -180,7 +181,8 @@ export class SigningPageComponent implements OnInit {
             (item.issuing_country === 'BR' && ['BR_CPF', 'BR_CNPJ'].includes(item.identifier_type))
           ));
           this.identifiers.set(eligible);
-          this.selectedIdentifier.set(eligible.find(item => item.is_preferred)?.id ?? eligible[0]?.id ?? '');
+          this.selectedIdentifier.set(eligible.find(item => item.is_preferred && item.identifier_type !== 'BR_CNPJ')?.id
+            ?? eligible.find(item => item.identifier_type !== 'BR_CNPJ')?.id ?? eligible[0]?.id ?? '');
         } catch { this.identifiers.set([]); }
       }
       const certificateOutcome = this.route.snapshot.queryParamMap.get('serproid');
@@ -253,6 +255,13 @@ export class SigningPageComponent implements OnInit {
   }
   selectRepresentation(event: Event): void {
     this.selectedRepresentation.set((event.target as HTMLSelectElement).value);
+  }
+  stampRepresentationLabel(): string {
+    const context = this.context();
+    const selected = this.selectedRepresentation();
+    const company = context?.signer.representation_snapshot
+      ?? context?.representation_options?.find(option => option.tenant_id === selected);
+    return company ? this.organizationLabel(company) : '';
   }
   previewCustomization() {
     const context = this.context();
@@ -376,6 +385,8 @@ export class SigningPageComponent implements OnInit {
   identityEligible(): boolean {
     const selected = this.identifiers().find(item => item.id === this.selectedIdentifier());
     const type = selected?.identifier_type ?? this.context()?.signer.identity_document_type;
+    const company = this.context()?.signer.represented_tenant_id || this.selectedRepresentation?.();
+    if (type === 'BR_CNPJ' && (!company || company === 'personal')) return false;
     return this.signatureMode() === 'evidence' ? Boolean(type) : ['BR_CPF', 'BR_CNPJ'].includes(type ?? '');
   }
   identityRequiredLabel(): string {
