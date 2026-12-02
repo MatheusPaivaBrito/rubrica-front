@@ -22,6 +22,7 @@ startxref
 
 test('configura posições, replica páginas e salva o padrão empresarial', async ({ page }) => {
   const pdf = twoPagePdf();
+  const logoHint = 'Prefira um PNG transparente de 480 × 240 px (2:1), com até 256 KB.';
   const request = {
     id: 'request-1', document_id: 'doc-1', document_version: 1,
     document_title: 'Contrato empresarial', original_filename: 'contrato.pdf',
@@ -83,6 +84,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await page.getByRole('button', { name: /repetir em todas as páginas/i }).click();
   await expect(page.locator('.signature-stamp')).toHaveCount(2);
   await expect(page.getByText('Formato no PDF', { exact: true })).toBeVisible();
+  await expect(page.locator('.stamp-logo-field .dropzone').getByText(logoHint)).toBeVisible();
   const confirmation = page.getByRole('group', { name: 'Ao confirmar a assinatura' });
   await confirmation.getByRole('checkbox', { name: 'Exigir assinatura desenhada' }).check();
   await page.locator('.stamp-sidebar-actions button').filter({ hasText: /^\s*Salvar\s*$/i }).click();
@@ -108,6 +110,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   });
   const dropzone = page.locator('.identity-logo-row .dropzone');
   await expect(dropzone).toContainText('escolhida.png');
+  await expect(dropzone.getByText(logoHint)).toBeVisible();
   const dataTransfer = await page.evaluateHandle(encoded => {
     const transfer = new DataTransfer();
     const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));

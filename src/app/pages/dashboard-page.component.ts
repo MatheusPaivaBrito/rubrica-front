@@ -1368,7 +1368,8 @@ interface SignerRepresentative {
                         (fileSelected)="selectStampLogo($event)"
                       >
                         <strong>{{ stampLogoName || 'Arraste a logo PNG' }}</strong>
-                        <small>{{ i18n.text('chooseFile') }} · até 256 KB</small>
+                        <small>{{ i18n.text('chooseFile') }}</small>
+                        <small>{{ i18n.text('stampLogoUploadHint') }}</small>
                       </app-file-dropzone>
                       @if (stampCustomization.show_logo) {
                         <button type="button" class="button secondary compact" (click)="removeStampLogo()">
