@@ -202,3 +202,36 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await expect(page.getByRole('link', { name: 'Identidade visual' })).toHaveCount(0);
 
 });
+
+test.describe('settings cache in the service worker', () => {
+  test.use({ serviceWorkers: 'allow' });
+
+  test('keeps menu permissions scoped to the account and workspace', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/rubrica-sw.js'));
+    const result = await page.evaluate(async () => {
+      const worker = navigator.serviceWorker.controller!;
+      function message(type: string, account: string, workspace: string, canEditIdentity?: boolean) {
+        return new Promise<boolean | null>(resolve => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = event => {
+            port1.close();
+            resolve(event.data);
+          };
+          worker.postMessage({ type, account, workspace, canEditIdentity }, [port2]);
+        });
+      }
+
+      const read = 'RUBRICA_SETTINGS_READ';
+      const write = 'RUBRICA_SETTINGS_WRITE';
+      await message(write, 'test-account', 'test-workspace', true);
+      await message(write, 'another-account', 'test-workspace', false);
+      return Promise.all([
+        message(read, 'test-account', 'test-workspace'),
+        message(read, 'another-account', 'test-workspace'),
+        message(read, 'test-account', 'another-workspace'),
+      ]);
+    });
+    expect(result).toEqual([true, false, null]);
+  });
+});

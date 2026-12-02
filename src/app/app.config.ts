@@ -16,7 +16,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([apiAuthInterceptor])),
     provideClientHydration(),
     provideEnvironmentNgxMask({ dropSpecialCharacters: false }),
-    provideServiceWorker('ngsw-worker.js', {
+    provideServiceWorker('rubrica-sw.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:5000',
     }),

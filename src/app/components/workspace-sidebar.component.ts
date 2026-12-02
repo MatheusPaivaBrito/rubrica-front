@@ -5,6 +5,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService, tenantDashboardUrl } from '../core/auth.service';
 import { I18nService } from '../core/i18n.service';
 import { BillingAccount, TenantItem } from '../core/models';
+import { settingsMenuCache } from '../core/settings-menu-cache';
 import { teamCopy } from '../core/team-copy';
 import { RubricaSelectComponent, RubricaSelectOption } from './rubrica-select.component';
 import { LanguagePickerComponent } from './language-picker.component';
@@ -177,15 +178,25 @@ export class WorkspaceSidebarComponent implements OnChanges {
 
     const request = ++this.settingsRequest;
     this.settingsLoading.set(true);
-    let canEditIdentity = false;
-    try {
-      const identity = await firstValueFrom(this.api.get<{ can_edit: boolean }>(`/tenants/${tenant.id}/stamp-identity`));
-      canEditIdentity = identity.can_edit === true;
-    } catch {
-      // Open settings with the options that do not depend on this permission.
+    const account = this.auth.context()?.account_public_slug;
+    const scope = account && { account, workspace: tenant.id };
+    let canEditIdentity = scope
+      ? await settingsMenuCache({ type: 'RUBRICA_SETTINGS_READ', ...scope })
+      : null;
+    if (request !== this.settingsRequest) return;
+    if (canEditIdentity === null) {
+      try {
+        const identity = await firstValueFrom(this.api.get<{ can_edit: boolean }>(`/tenants/${tenant.id}/stamp-identity`));
+        canEditIdentity = identity.can_edit === true;
+        if (scope && account === this.auth.context()?.account_public_slug) {
+          void settingsMenuCache({ type: 'RUBRICA_SETTINGS_WRITE', ...scope, canEditIdentity });
+        }
+      } catch {
+        // Open settings with the options that do not depend on this permission.
+      }
     }
     if (request !== this.settingsRequest) return;
-    this.canEditIdentity.set(canEditIdentity);
+    this.canEditIdentity.set(canEditIdentity === true && account === this.auth.context()?.account_public_slug);
     this.settingsOpen.set(true);
     this.settingsLoading.set(false);
   }
