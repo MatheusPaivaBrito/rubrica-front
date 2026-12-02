@@ -280,6 +280,11 @@ interface BranchReview {
                                   (change)="toggleStampPermission('configure', $event)" />
                                 {{ stampPermissionLabel('configure') }}
                               </label>
+                              <label class="team-seat-option">
+                                <input class="team-checkbox" type="checkbox" [checked]="draftRequestLogo()"
+                                  [disabled]="draftStampAccess() !== 'configure'" (change)="setDraftRequestLogo($event)" />
+                                {{ requestLogoPermissionLabel() }}
+                              </label>
                             }
                             @if (team()?.organization_root === false) {
                               <label class="team-seat-option">
@@ -339,6 +344,7 @@ export class TeamPageComponent implements OnInit {
   readonly draftScope = signal<DocumentScope | 'legacy'>('own');
   readonly draftCompanyOnly = signal(false);
   readonly draftStampAccess = signal<StampAccess>('placement');
+  readonly draftRequestLogo = signal(false);
   readonly draftBranchLogo = signal(false);
   readonly permissionsSaved = signal(false);
   readonly permissionError = signal('');
@@ -349,6 +355,7 @@ export class TeamPageComponent implements OnInit {
     this.draftScope.set(member.document_scope ?? 'own');
     this.draftCompanyOnly.set(member.sign_company_only ?? false);
     this.draftStampAccess.set(member.stamp_access ?? 'placement');
+    this.draftRequestLogo.set(member.edit_request_logo ?? false);
     this.draftBranchLogo.set(member.edit_branch_logo ?? false);
     this.permissionsSaved.set(false);
     this.permissionError.set('');
@@ -728,6 +735,13 @@ export class TeamPageComponent implements OnInit {
   stampAccessLabel(): string {
     return this.local({ 'pt-BR': 'Carimbo da assinatura', en: 'Signature stamp', es: 'Sello de firma', 'ja-JP': '署名印影' });
   }
+  requestLogoPermissionLabel(): string {
+    return this.local({ 'pt-BR': 'Trocar ou remover a logo por solicitação', en: 'Replace or remove the logo per request', es: 'Cambiar o quitar el logo por solicitud', 'ja-JP': '依頼ごとにロゴを変更・削除' });
+  }
+  setDraftRequestLogo(event: Event): void {
+    this.draftRequestLogo.set((event.target as HTMLInputElement).checked);
+    this.permissionsSaved.set(false);
+  }
   branchLogoPermissionLabel(): string {
     return this.local({ 'pt-BR': 'Pode editar a logo desta filial', en: 'Can edit this branch logo', es: 'Puede editar el logo de esta sucursal', 'ja-JP': 'この支店のロゴを編集できる' });
   }
@@ -744,6 +758,7 @@ export class TeamPageComponent implements OnInit {
     } else {
       this.draftStampAccess.set(checked ? 'configure' : 'placement');
     }
+    if (this.draftStampAccess() !== 'configure') this.draftRequestLogo.set(false);
     this.permissionsSaved.set(false);
   }
   setDraftBranchLogo(event: Event): void {
@@ -753,7 +768,8 @@ export class TeamPageComponent implements OnInit {
   permissionsDirty(member: TenantMember): boolean {
     return this.draftRole() !== member.role || (this.draftRole() !== 'admin' && (
       this.draftScope() !== (member.document_scope ?? 'own') || this.draftCompanyOnly() !== (member.sign_company_only ?? false) ||
-      this.draftStampAccess() !== (member.stamp_access ?? 'placement') || this.draftBranchLogo() !== (member.edit_branch_logo ?? false)
+      this.draftStampAccess() !== (member.stamp_access ?? 'placement') || this.draftBranchLogo() !== (member.edit_branch_logo ?? false) ||
+      this.draftRequestLogo() !== (member.edit_request_logo ?? false)
     ));
   }
   savePermissionsLabel(): string {
@@ -786,6 +802,7 @@ export class TeamPageComponent implements OnInit {
         role,
         document_scope: role !== 'admin' && scope !== 'legacy' && scope !== (member.document_scope ?? 'own') ? scope : undefined,
         stamp_access: role === 'member' && tenant.kind === 'business' && this.draftStampAccess() !== (member.stamp_access ?? 'placement') ? this.draftStampAccess() : undefined,
+        edit_request_logo: role === 'member' && tenant.kind === 'business' && this.draftRequestLogo() !== (member.edit_request_logo ?? false) ? this.draftRequestLogo() : undefined,
         edit_branch_logo: role !== 'admin' && tenant.kind === 'business' && this.team()?.organization_root === false && this.draftBranchLogo() !== (member.edit_branch_logo ?? false) ? this.draftBranchLogo() : undefined,
         sign_company_only: role !== 'admin' && tenant.kind === 'business' && companyOnly !== (member.sign_company_only ?? false) ? companyOnly : undefined,
       }));

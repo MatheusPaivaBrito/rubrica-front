@@ -85,6 +85,7 @@ interface StampCapabilities {
   placement: boolean;
   branding: boolean;
   manage_branding?: boolean;
+  edit_request_logo?: boolean;
   self_personal_signer?: boolean;
 }
 
@@ -1329,6 +1330,8 @@ interface SignerRepresentative {
                         (valueChange)="selectStampColor($event)"
                       />
                     </div>
+                  }
+                  @if (canEditRequestLogo()) {
                     <div class="stamp-logo-field">
                       <span class="field-label">Logo PNG</span>
                       <app-file-dropzone
@@ -2366,6 +2369,10 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   canManageStampBranding(): boolean {
     return this.stampCapabilities()?.manage_branding === true;
   }
+  canEditRequestLogo(): boolean {
+    const capabilities = this.stampCapabilities();
+    return capabilities?.edit_request_logo === true || capabilities?.manage_branding === true;
+  }
   async openStampEditor(signerId: string): Promise<void> {
     const request = this.selectedRequest();
     if (!request || !this.customStampPlacementEnabled()) return;
@@ -2522,6 +2529,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     });
   }
   async selectStampLogo(file: File): Promise<void> {
+    if (!this.canEditRequestLogo()) return;
     if (file.type !== 'image/png' || file.size > 256_000) {
       await this.feedback.warning('Selecione um PNG válido de até 256 KB.');
       return;
@@ -2559,6 +2567,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.persistCurrentSignerCustomization();
   }
   removeStampLogo(): void {
+    if (!this.canEditRequestLogo()) return;
     this.stampLogoName = '';
     this.stampCustomization = { ...this.stampCustomization, show_logo: false, logo_png_data_url: null };
     this.persistCurrentSignerCustomization();

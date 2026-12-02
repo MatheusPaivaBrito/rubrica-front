@@ -51,6 +51,7 @@ describe('saving member permissions', () => {
       draftCompanyOnly: signal(true),
       draftStampAccess: signal<NonNullable<TenantMember["stamp_access"]>>("placement"),
       draftBranchLogo: signal(false),
+      draftRequestLogo: signal(false),
       permissionsSaved: signal(false),
       permissionError: signal(''),
       saving: signal(false),
@@ -118,6 +119,19 @@ describe('saving member permissions', () => {
     await save();
     expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
       stamp_access: 'configure', edit_branch_logo: true,
+    }));
+  });
+
+  it('delegates request logos for members of the main workspace without changing branch permissions', async () => {
+    const { state, patch, save } = editor();
+    state.draftRole.set('member');
+    state.draftStampAccess.set('configure');
+    state.draftRequestLogo.set(true);
+
+    await save();
+
+    expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
+      edit_request_logo: true, edit_branch_logo: undefined,
     }));
   });
 
