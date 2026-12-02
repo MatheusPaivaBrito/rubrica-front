@@ -54,7 +54,7 @@ import { LanguagePickerComponent } from './language-picker.component';
             @if (settingsOpen() || settingsActive()) {
               <div class="sidebar-settings-menu">
                 @if (tenant.role === 'admin') { <a [routerLink]="url('plan')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-credit-card" aria-hidden="true"></i><span>{{ i18n.text('billing') }}</span></a> }
-                @if (tenant.kind === 'business') {
+                @if (canEditIdentity()) {
                   <a [routerLink]="url('identity')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-palette" aria-hidden="true"></i><span>{{ stampIdentityLabel() }}</span></a>
                 }
                 <button type="button" class="sidebar-action" [class.selected]="securityActive()" (click)="security()"><i class="bi bi-shield-lock" aria-hidden="true"></i><span>{{ i18n.text('dashboardSecurity') }}</span></button>
@@ -90,6 +90,7 @@ export class WorkspaceSidebarComponent implements OnChanges {
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   readonly showTeam = signal(false);
+  readonly canEditIdentity = signal(false);
   readonly workspaces = signal<TenantItem[]>([]);
   readonly needsPersonalWorkspace = signal(false);
   private workspaceRequest = 0;
@@ -100,10 +101,12 @@ export class WorkspaceSidebarComponent implements OnChanges {
     const request = ++this.workspaceRequest;
     const tenant = this.tenant;
     this.showTeam.set(false);
+    this.canEditIdentity.set(false);
     this.billingAccount.set(null);
     this.workspaces.set([]);
     this.needsPersonalWorkspace.set(false);
     if (!tenant) return;
+    if (this.settingsOpen() || this.settingsActive()) void this.loadIdentityPermission();
 
     try {
       const workspaces = this.availableWorkspaces ??
@@ -153,7 +156,22 @@ export class WorkspaceSidebarComponent implements OnChanges {
   copy() { return teamCopy[this.i18n.locale()]; }
   openMobile() { this.mobileOpen.set(true); }
   closeMobile() { this.mobileOpen.set(false); }
-  toggleSettings() { this.settingsOpen.update((open) => !open); }
+  toggleSettings() {
+    this.settingsOpen.update((open) => !open);
+    if (this.settingsOpen()) void this.loadIdentityPermission();
+  }
+  private async loadIdentityPermission(): Promise<void> {
+    const tenant = this.tenant;
+    const request = this.workspaceRequest;
+    if (tenant?.kind !== 'business') return;
+    this.canEditIdentity.set(false);
+    try {
+      const identity = await firstValueFrom(this.api.get<{ can_edit: boolean }>(`/tenants/${tenant.id}/stamp-identity`));
+      if (request === this.workspaceRequest) this.canEditIdentity.set(identity.can_edit === true);
+    } catch {
+      // Keep the settings link hidden until permission is confirmed.
+    }
+  }
   @HostListener('document:keydown.escape') onEscape() { this.closeMobile(); }
   url(page: 'dashboard' | 'team' | 'plan' | 'identity'): string {
     const slug = this.auth.context()?.account_public_slug;

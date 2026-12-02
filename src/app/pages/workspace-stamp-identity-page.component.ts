@@ -7,7 +7,7 @@ import { FileDropzoneComponent } from '../components/file-dropzone.component';
 import { RubricaSelectComponent } from '../components/rubrica-select.component';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 import { ApiService } from '../core/api.service';
-import { accountLandingUrl, AuthService } from '../core/auth.service';
+import { accountLandingUrl, AuthService, tenantDashboardUrl } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
 import { I18nService } from '../core/i18n.service';
 import { StampCustomization, TenantItem } from '../core/models';
@@ -210,9 +210,14 @@ export class WorkspaceStampIdentityPageComponent implements OnInit {
         await this.router.navigateByUrl(accountLandingUrl(workspaces, context.account_public_slug), { replaceUrl: true });
         return;
       }
+      const identity = await firstValueFrom(this.api.get<WorkspaceStampIdentity>(this.path(workspace.id)));
+      if (!identity.can_edit) {
+        await this.router.navigateByUrl(tenantDashboardUrl(workspace, context.account_public_slug), { replaceUrl: true });
+        return;
+      }
       this.workspaces.set(workspaces);
       this.tenant.set(workspace);
-      this.apply(await firstValueFrom(this.api.get<WorkspaceStampIdentity>(this.path(workspace.id))));
+      this.apply(identity);
     } catch (error) {
       this.loadError.set(this.feedback.message(error));
     } finally {
