@@ -11,6 +11,7 @@ export interface AccessContext {
   version: number;
   subject: string;
   account_public_slug: string;
+  account_profile?: { name: string | null; document_type: string | null; document_masked: string | null } | null;
   preferred_locale: 'pt-BR' | 'en' | 'es' | 'ja-JP';
   mfa_enabled: boolean;
   mfa_setup_required: boolean;
@@ -98,7 +99,7 @@ export class AuthService {
   }
 
   private async loadContext(): Promise<AccessContext> {
-    const context = await firstValueFrom(this.http.get<AccessContext>('/access-control/context'));
+    const context = await firstValueFrom(this.http.get<AccessContext>('/access-control/context?include_account=true'));
     this.context.set(context);
     this.i18n.applyProfileLocale(context.preferred_locale);
     return context;

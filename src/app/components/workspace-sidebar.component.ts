@@ -30,8 +30,13 @@ import { LanguagePickerComponent } from './language-picker.component';
         </a>
         <div class="sidebar-account">
           <span>{{ i18n.text('account') }}</span>
-          <strong>{{ tenant.name }}</strong>
+          <strong>{{ auth.context()?.account_profile?.name || tenant.name }}</strong>
           <small>{{ auth.context()?.subject }}</small>
+          @if (auth.context()?.account_profile; as profile) {
+            @if (profile.document_masked) {
+              <small>{{ accountDocumentLabel(profile.document_type) }}: {{ profile.document_masked }}</small>
+            }
+          }
           @if (tenant.kind === 'business') {
             <div class="sidebar-company">
               <span>{{ companyLabel() }}</span>
@@ -211,6 +216,12 @@ export class WorkspaceSidebarComponent implements OnChanges {
   settingsLabel(): string { return ({ 'pt-BR':'Configurações', en:'Settings', es:'Configuración', 'ja-JP':'設定' })[this.i18n.locale()]; }
   stampIdentityLabel(): string { return ({ 'pt-BR':'Identidade visual', en:'Visual identity', es:'Identidad visual', 'ja-JP':'ブランド設定' })[this.i18n.locale()]; }
   async logout() { this.closeMobile(); await this.auth.logout(); await this.router.navigate(['/login']); }
+  accountDocumentLabel(type: string | null): string {
+    if (type === 'BR_CPF') return 'CPF';
+    if (type === 'PT_NIF') return 'NIF';
+    if (type === 'PASSPORT') return this.i18n.text('passport');
+    return this.i18n.text('documentNumber');
+  }
   companyLabel(): string { return ({ 'pt-BR':'Empresa', en:'Company', es:'Empresa', 'ja-JP':'法人' })[this.i18n.locale()]; }
   legalNameLabel(): string { return ({ 'pt-BR':'Razão social', en:'Legal name', es:'Razón social', 'ja-JP':'法人名' })[this.i18n.locale()]; }
 }

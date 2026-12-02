@@ -181,7 +181,7 @@ describe('release QA for session and workspace state', () => {
     refresh.flush({ access_token: 'restored' });
     await Promise.resolve();
 
-    const context = requests.expectOne('/access-control/context');
+    const context = requests.expectOne('/access-control/context?include_account=true');
     expect(context.request.headers.get('Authorization')).toBe('Bearer restored');
     context.flush(credentials);
     await expect(restored).resolves.toEqual(credentials);
@@ -206,7 +206,7 @@ describe('release QA for session and workspace state', () => {
     auth.context.set(credentials);
     setAccessToken('access');
     const result = auth.restore();
-    requests.expectOne('/access-control/context').flush(null, { status: 503, statusText: 'Unavailable' });
+    requests.expectOne('/access-control/context?include_account=true').flush(null, { status: 503, statusText: 'Unavailable' });
     await expect(result).resolves.toBeNull();
     expect(getAccessToken()).toBeNull();
     expect(auth.context()).toBeNull();
@@ -227,7 +227,7 @@ describe('release QA for session and workspace state', () => {
     await expect(login).resolves.toEqual(challenge);
     expect(auth.context()).toBeNull();
     expect(getAccessToken()).toBeNull();
-    requests.expectNone('/access-control/context');
+    requests.expectNone('/access-control/context?include_account=true');
     requests.verify();
   });
 
@@ -238,7 +238,7 @@ describe('release QA for session and workspace state', () => {
     expect(request.request.body).toEqual({ mfa_ticket: 'ticket', code: '123456' });
     request.flush({ access_token: 'verified' });
     await Promise.resolve();
-    const context = requests.expectOne('/access-control/context');
+    const context = requests.expectOne('/access-control/context?include_account=true');
     expect(context.request.headers.get('Authorization')).toBe('Bearer verified');
     context.flush(credentials);
 
@@ -256,7 +256,7 @@ describe('release QA for session and workspace state', () => {
     await expect(denied).rejects.toMatchObject({ status: 422 });
     expect(getAccessToken()).toBeNull();
     expect(auth.context()).toBeNull();
-    requests.expectNone('/access-control/context');
+    requests.expectNone('/access-control/context?include_account=true');
     requests.verify();
   });
 

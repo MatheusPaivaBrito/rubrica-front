@@ -41,7 +41,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     const path = requestUrl.pathname;
     const json = (value: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
     if (path === '/auth/refresh') return json({ access_token: 'e2e-token' });
-    if (path === '/access-control/context') return json({ version: 2, subject: 'admin@example.com', account_public_slug: 'empresa', preferred_locale: 'pt-BR', mfa_enabled: true, mfa_setup_required: false, roles: ['administrator'], permission_keys: ['documents:read', 'documents:write', 'signature_requests:read', 'signature_requests:write'] });
+    if (path === '/access-control/context') return json({ version: 2, subject: 'admin@example.com', account_profile: { name: 'Nome da conta', document_type: 'BR_CPF', document_masked: '••••1234' }, account_public_slug: 'empresa', preferred_locale: 'pt-BR', mfa_enabled: true, mfa_setup_required: false, roles: ['administrator'], permission_keys: ['documents:read', 'documents:write', 'signature_requests:read', 'signature_requests:write'] });
     if (path === '/tenants') return json([{ id: 'tenant-1', name: 'Empresa', slug: 'empresa', kind: 'business', role: 'admin', currency: 'BRL' }]);
     if (path === '/tenants/tenant-1/team') return json({ requires_selection: false, members: [] });
     if (path === '/documents') return json([{ id: 'doc-1', title: 'Contrato empresarial', original_filename: 'contrato.pdf', version: 1, status: 'ready', created_at: request.created_at, created_by: request.created_by, sha256: 'a'.repeat(64), size_bytes: pdf.length, signature_request_count: 1, completed_signature_count: 0 }]);
@@ -69,6 +69,9 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   });
 
   await page.goto('/t/empresa/a/empresa/dashboard');
+  const accountInfo = page.locator('.sidebar-account');
+  await expect(accountInfo).toContainText('Nome da conta');
+  await expect(accountInfo).toContainText('CPF: ••••1234');
   await expect(page.getByText('Contrato empresarial', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.getByRole('button', { name: /Enviar PDF/ }).click();
   const pdfZone = page.locator('.app-modal app-file-dropzone .dropzone');
