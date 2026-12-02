@@ -36,7 +36,12 @@
     "!/test-accounts",
     "!/test-accounts/**",
     "!/docs",
-    "!/docs/**"
+    "!/docs/**",
+    "!/documents",
+    "!/documents/**",
+    "!/signature-requests",
+    "!/signature-requests/**",
+    "!/signing/links/**"
   ],
   "assetGroups": [
     {

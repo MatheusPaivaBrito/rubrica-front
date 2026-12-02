@@ -95,7 +95,16 @@ test('exibe arquivo no painel e na assinatura sem leitor nativo', async ({ page 
   await expect(page.getByText('Documento teste', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   const mobileSummary = page.locator('.document-mobile-summary:visible');
   if (await mobileSummary.count()) await mobileSummary.click();
+  let releasePreview!: () => void;
+  const previewWait = new Promise<void>(resolve => { releasePreview = resolve; });
+  await page.route('**/documents/doc-1/preview?*', async route => {
+    await previewWait;
+    await route.fallback();
+  }, { times: 1 });
   await page.getByRole('button', { name: 'Visualizar', exact: true }).click();
+  await expect(page.locator('.pdf-modal-content').getByRole('status')).toBeVisible();
+  await expect(page.locator('.pdf-modal-actions .button')).toBeDisabled();
+  releasePreview();
   await expect(page.locator('.pdf-modal canvas')).toHaveCount(scenario.pages);
   await expect.poll(() => page.locator('.pdf-modal canvas').first().evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
   await expect.poll(() => page.locator('.pdf-modal canvas').last().evaluate(canvas => (canvas as HTMLCanvasElement).getContext('2d')!.getImageData(10, 10, 1, 1).data[3])).toBe(255);

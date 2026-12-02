@@ -3,7 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
 import QRCode from 'qrcode';
 import {
@@ -1193,7 +1193,7 @@ interface SignerRepresentative {
                   ><small>{{ previewDocument()!.original_filename }}</small>
                 </div>
                 <div class="pdf-modal-actions">
-                  <button class="button secondary compact" (click)="downloadPreview()">
+                  <button class="button secondary compact" (click)="downloadPreview()" [disabled]="!previewData()">
                     <i class="bi bi-download"></i> {{ i18n.text('downloadPdf') }}</button
                   ><button
                     class="modal-close"
@@ -1205,7 +1205,11 @@ interface SignerRepresentative {
                 </div>
               </header>
               <div class="pdf-modal-content">
-                <app-pdf-stamp-viewer [sourceData]="previewData()" [readonly]="true" />
+                @if (previewData(); as pdf) {
+                  <app-pdf-stamp-viewer [sourceData]="pdf" [readonly]="true" />
+                } @else {
+                  <p class="notice" role="status">{{ i18n.text('loading') }}</p>
+                }
               </div>
             </section>
           </div>
@@ -1433,7 +1437,8 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly reopenModalOpen = signal(false);
   readonly stampEditorPdf = signal<ArrayBuffer | null>(null);
   readonly stampPlacements = signal<StampPosition[]>([]);
-  private previewCache: { key: string; data: ArrayBuffer } | null = null;
+  private readonly previewCancelled = new Subject<void>();
+  private previewRun: symbol | null = null;
   stampSignerId = '';
   stampSignerModes: Record<string, SignatureMode> = {};
   stampSignerCustomizations: Record<string, StampCustomization> = {};
@@ -1599,6 +1604,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     }
   }
   ngOnDestroy(): void {
+    this.previewCancelled.next();
+    this.previewCancelled.complete();
+    this.previewRun = null;
     this.requestDetailsRun = null;
     clearTimeout(this.contactSearchTimer);
     this.unlockPageScroll();
@@ -2062,44 +2070,42 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     return run === this.requestDetailsRun && this.selectedRequest()?.id === requestId;
   }
 
-  async preview(document: DocumentItem): Promise<void> {
-    await this.run(async () => {
-      const cacheKey = `document:${document.id}:${document.version}`;
-      const data = this.previewCache?.key === cacheKey
-        ? this.previewCache.data
-        : await firstValueFrom(
-            this.api.getArrayBuffer(`/documents/${document.id}/preview?version=${document.version}`),
-          );
-      if (!data.byteLength) throw new Error('Document preview is empty');
-      this.previewCache = { key: cacheKey, data };
-      this.previewHeading.set(this.i18n.text('originalDocument'));
-      this.previewDocument.set(document);
-      this.previewData.set(data);
-      this.syncModalLock();
-    });
+  preview(document: DocumentItem): Promise<void> {
+    return this.openPdfPreview(
+      document, this.i18n.text('originalDocument'), `/documents/${document.id}/preview?version=${document.version}`,
+    );
   }
   async previewSignedRequest(): Promise<void> {
     const request = this.selectedRequest();
     const document = this.documents().find((item) => item.id === request?.document_id);
     if (!request || !document) return;
-    const run = this.requestDetailsRun;
-    await this.run(async () => {
-      const cacheKey = `signed:${request.id}:${request.signed_count}`;
-      const data = this.previewCache?.key === cacheKey
-        ? this.previewCache.data
-        : await firstValueFrom(
-            this.api.getArrayBuffer(`/signature-requests/${request.id}/signed-document`),
-          );
-      if (!this.isCurrentRequestDetails(request.id, run)) return;
-      if (!data.byteLength) throw new Error('Signed document preview is empty');
-      this.previewCache = { key: cacheKey, data };
-      this.previewHeading.set(this.i18n.text('stampedPdf'));
-      this.previewDocument.set(document);
+    await this.openPdfPreview(document, this.i18n.text('stampedPdf'), `/signature-requests/${request.id}/signed-document`);
+  }
+  private async openPdfPreview(document: DocumentItem, heading: string, path: string): Promise<void> {
+    const run = Symbol();
+    this.previewRun = run;
+    this.previewCancelled.next();
+    this.previewData.set(null);
+    this.previewHeading.set(heading);
+    this.previewDocument.set(document);
+    this.syncModalLock();
+    try {
+      const data = await firstValueFrom(
+        this.api.getArrayBuffer(path).pipe(takeUntil(this.previewCancelled)),
+        { defaultValue: null },
+      );
+      if (data === null || this.previewRun !== run) return;
+      if (!data.byteLength) throw new Error('Document preview is empty');
       this.previewData.set(data);
-      this.syncModalLock();
-    });
+    } catch (error) {
+      if (this.previewRun !== run) return;
+      this.closePreview();
+      await this.feedback.error(error);
+    }
   }
   closePreview(): void {
+    this.previewRun = null;
+    this.previewCancelled.next();
     this.previewDocument.set(null);
     this.previewData.set(null);
     this.syncModalLock();
