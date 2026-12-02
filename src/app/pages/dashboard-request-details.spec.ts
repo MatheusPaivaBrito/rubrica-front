@@ -39,6 +39,7 @@ function setup(admin = false) {
     requestModalOpen: signal(false),
     detailsLoading: signal(false),
     contactSearch: signal(''),
+    representativeSearch: signal(''),
     contactMatches: signal(null),
     signerContacts: signal([]),
     signerRepresentatives: signal([]),

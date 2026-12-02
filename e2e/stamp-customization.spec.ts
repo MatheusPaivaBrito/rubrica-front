@@ -47,7 +47,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     if (path === '/signature-requests/request-1') return json(request);
     if (path === '/signature-requests/request-1/signers') return json([signer]);
     if (path === '/signature-requests/request-1/representatives') return json([]);
-    if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: true, branding: true, manage_branding: true });
+    if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: true, branding: true, manage_branding: true, self_personal_signer: true });
     if (path === '/tenants/tenant-1/signer-contacts') return json([]);
     if (path === '/billing/tenants/tenant-1/account') return json({ tenant_id: 'tenant-1', status: 'active', current_product_code: 'rubrica_intermediate', signatures_used: 0, free_signatures_limit: 5, signatures_remaining: 80, custom_stamp_placement: true, custom_stamp_branding: true, email_invitations: true });
     if (path === '/signature-requests/request-1/stamp-configuration' && route.request().method() === 'GET') return json({ placements: [], customization: null });
@@ -75,6 +75,10 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const mobileSummary = page.locator('.request-mobile-summary:visible');
   if (await mobileSummary.count()) await mobileSummary.click();
   await page.getByRole('button', { name: /detalhes/i }).click();
+  for (const section of ['Eu mesmo', 'Convidar novamente', 'Pessoa nova', 'Representante da empresa']) {
+    await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('searchbox', { name: 'Nome ou e-mail' })).toHaveCount(2);
   await page.getByRole('button', { name: /personalizar assinatura/i }).click();
   const pages = page.locator('.pdf-page');
   await expect(pages).toHaveCount(2);
