@@ -192,3 +192,49 @@ test('cadastro exige país da conta e documento em campos independentes', async 
   await expect.poll(() => registration['identity_document_country']).toBe('JP');
   expect(registration['country_code']).toBe('BR');
 });
+
+for (const hasDocument of [false, true]) {
+  test(`exige um documento pessoal ao criar workspace (já cadastrado: ${hasDocument})`, async ({ page }) => {
+    const identifier = { id: 'personal-identifier', issuing_country: 'BR', identifier_type: 'BR_CPF', masked_display: '•••1111', verification_status: 'format_valid' };
+    let added = 0;
+    let created = 0;
+    await page.route('**/*', async route => {
+      const path = new URL(route.request().url()).pathname;
+      const json = (value: unknown) => route.fulfill({ json: value });
+      if (path === '/auth/refresh') return json({ access_token: 'e2e-token' });
+      if (path === '/access-control/context') return json({ version: 2, subject: 'member@example.test', account_public_slug: 'member', preferred_locale: 'pt-BR' });
+      if (path === '/tenants') return json([]);
+      if (path === '/tenants/access-state') return json({ can_create_personal_tenant: true, suspended_tenants: [] });
+      if (path === '/users/me/identifiers') {
+        if (route.request().method() === 'GET') return json(hasDocument ? [identifier] : []);
+        added++;
+        expect(route.request().postDataJSON()).toEqual({ issuing_country: 'BR', identifier_type: 'BR_CPF', value: '52998224725' });
+        return json(identifier);
+      }
+      if (path === '/tenants/personal-after-suspension') {
+        created++;
+        expect(route.request().postDataJSON()).toMatchObject({ country_code: 'JP', identifier_id: identifier.id });
+        return json({});
+      }
+      return route.continue();
+    });
+
+    await page.goto('/reactivate-account');
+    const create = page.getByRole('button', { name: 'Criar meu espaço pessoal' });
+    await page.locator('summary[aria-label="País da conta"]').click();
+    await page.getByRole('option', { name: 'Japão', exact: true }).click();
+    await expect(create).toBeDisabled();
+    if (hasDocument) {
+      await page.locator('summary[aria-label="Escolha um documento pessoal"]').click();
+      await page.getByRole('option', { name: /1111/ }).click();
+    } else {
+      await page.locator('summary[aria-label="País emissor do documento"]').click();
+      await page.getByRole('option', { name: 'Brasil', exact: true }).click();
+      await expect(create).toBeDisabled();
+      await page.locator('input[name="documentValue"]').fill('52998224725');
+    }
+    await create.click();
+    await expect.poll(() => created).toBe(1);
+    expect(added).toBe(hasDocument ? 0 : 1);
+  });
+}
