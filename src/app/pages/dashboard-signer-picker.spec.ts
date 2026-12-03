@@ -13,7 +13,7 @@ function fixture() {
   const component = Object.assign(Object.create(DashboardPageComponent.prototype), {
     signerRepresentatives: signal([representative]),
     signerContacts: signal([external]),
-    stampCapabilities: signal<{ placement: boolean; branding: boolean; self_personal_signer?: boolean; signature_modes?: SignatureMode[] } | null>(null),
+    stampCapabilities: signal<{ placement: boolean; branding: boolean; manage_branding?: boolean; edit_request_logo?: boolean; self_personal_signer?: boolean; signature_modes?: SignatureMode[] } | null>(null),
     signers: signal<{ email: string }[]>([]),
     submitting: signal(false),
     signerLocale: 'pt-BR',
@@ -76,6 +76,30 @@ describe('seleção de signatários no dashboard', () => {
     expect(options.map(({ value, disabled }) => ({ value, disabled }))).toEqual([
       { value: 'evidence', disabled: false },
     ]);
+  });
+
+  it.each(['serpro_timestamp', 'serproid'] as const)(
+    'mantém %s visível e indisponível depois do downgrade',
+    current => {
+      const { component } = fixture();
+      component.stampCapabilities.set({ placement: false, branding: false, signature_modes: ['evidence'] });
+      expect(component.stampSignatureModeOptions(current).map(({ value, disabled }) => ({ value, disabled }))).toEqual([
+        { value: 'evidence', disabled: false },
+        { value: current, disabled: true },
+      ]);
+    },
+  );
+
+  it('separa edição de carimbo pessoal da permissão de alterar a logo', () => {
+    const { component } = fixture();
+    component.stampCapabilities.set({
+      placement: true, branding: true, manage_branding: true, edit_request_logo: false,
+      signature_modes: ['evidence', 'serpro_timestamp', 'serproid'],
+    });
+    expect(component.canManageStampBranding()).toBe(true);
+    expect(component.canEditRequestLogo()).toBe(false);
+    expect(component.stampSignatureModeOptions('evidence').map(option => option.value))
+      .toEqual(['evidence', 'serpro_timestamp', 'serproid']);
   });
 
   it('adiciona a conta autenticada sem mandar nome ou e-mail e desabilita a repetição', async () => {
