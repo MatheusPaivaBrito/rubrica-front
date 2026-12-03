@@ -44,7 +44,19 @@ test('enviar convite para a filial e salvar permissões sem alterar os assentos'
     return route.continue();
   });
   await page.goto('/t/sede/a/admin/team');
-  await page.getByRole('button', { name: /Filial de teste/ }).click();
+  const currentWorkspace = page.getByRole('button', { name: /Sede de teste.*membros/ });
+  const branch = page.getByRole('button', { name: /Filial de teste/ });
+  await expect(currentWorkspace).toHaveAttribute('aria-expanded', 'true');
+  await expect(branch).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('link', { name: 'Solicitar nova filial' })).toHaveAttribute('href', '/t/sede/a/admin/plan#billing-branches');
+
+  await currentWorkspace.click();
+  await expect(currentWorkspace).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(() => currentWorkspace.evaluate(element =>
+    element.parentElement!.getBoundingClientRect().height - element.getBoundingClientRect().height,
+  )).toBeLessThan(3);
+
+  await branch.click();
   await page.getByRole('button', { name: 'Adicionar membro' }).click();
   const invite = page.getByRole('dialog');
   await expect(invite).toContainText('Filial de teste');
@@ -55,7 +67,7 @@ test('enviar convite para a filial e salvar permissões sem alterar os assentos'
   await page.locator('.swal2-confirm').click();
   await expect(page.getByText('filial@example.test')).toBeVisible();
 
-  await page.getByRole('button', { name: /Sede de teste.*membros/ }).click();
+  await currentWorkspace.click();
   await page.getByRole('button', { name: 'Permissões' }).click();
   const permissions = page.getByRole('dialog');
   const stampPermissions = permissions.getByRole('group', { name: 'Carimbo da assinatura' });

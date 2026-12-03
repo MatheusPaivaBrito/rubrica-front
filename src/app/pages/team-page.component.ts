@@ -73,15 +73,22 @@ interface BranchReview {
     .team-member-actions p { margin: .35rem 0 0; }
     .team-member-actions { display: flex; flex-wrap: wrap; gap: .5rem; grid-column: 1 / -1; }
     .team-destructive { color: #a82035; }
-    .branch-section { display: grid; gap: 1rem; }
+    .team-container { align-content: start; }
+    .branch-section { display: grid; align-content: start; gap: 1rem; }
     .branch-section h2, .branch-section p { margin: 0; }
-    .branch-controls, .branch-list { display: grid; gap: .85rem; }
+    .branch-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 20rem) auto; align-items: end; gap: .75rem 1rem; padding: 1rem; }
+    .branch-controls h2 { align-self: center; }
+    .branch-create { display: inline-flex; align-items: center; gap: .4rem; justify-self: start; text-decoration: none; }
+    .branch-list { display: grid; align-content: start; gap: .7rem; }
     .branch-card { padding: 0; }
-    .branch-search { max-width: 23rem; }
+    .branch-card.current-branch { border-color: #ccd8e6; }
+    .branch-search { min-width: 0; }
     .branch-pagination { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
     .branch-list-empty { padding: .85rem 1rem; }
     .branch-card-header { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .85rem 1rem; }
-    button.branch-card-header { color: inherit; text-align: left; background: transparent; border: 0; cursor: pointer; }
+    button.branch-card-header { color: inherit; text-align: left; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
+    .branch-card-header:hover { background: #f5f8fc; }
+    .branch-card-header:focus-visible { outline: 2px solid #a82035; outline-offset: -3px; }
     .branch-card-name { display: grid; min-width: 0; gap: .2rem; overflow-wrap: anywhere; }
     .branch-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
     .branch-card-body { display: grid; gap: .75rem; padding: 1rem; border-top: 1px solid #e6ecf3; }
@@ -99,6 +106,9 @@ interface BranchReview {
     .branch-card-body > .button { justify-self: start; }
     .branch-card-body td:first-child { overflow-wrap: anywhere; }
     @media (max-width: 700px) {
+      .branch-controls { grid-template-columns: minmax(0, 1fr) auto; }
+      .branch-search { grid-column: 1 / -1; grid-row: 2; }
+      .branch-create { grid-column: 2; grid-row: 1; }
       .team-member-summary { grid-template-columns: 1fr auto; gap: .65rem; }
       .team-member-identity { grid-column: 1 / -1; }
       .team-manage { grid-column: 1 / -1; justify-self: start; }
@@ -160,15 +170,17 @@ interface BranchReview {
           @if (state.can_request_branch) {
             <section class="branch-section">
               <div class="card branch-controls">
-              <h2>{{ branchLabel() }}</h2>
-              <a class="button secondary" routerLink="../plan" fragment="billing-branches">{{ createBranchLabel() }}</a>
-              <label class="branch-search">{{ branchCopy('search') }}
-                <input type="search" [value]="branchSearch()" (input)="setBranchSearch($event)" />
-              </label>
+                <h2>{{ branchLabel() }}</h2>
+                <label class="branch-search">{{ branchCopy('search') }}
+                  <input type="search" [value]="branchSearch()" (input)="setBranchSearch($event)" />
+                </label>
+                <a class="button secondary branch-create" routerLink="../plan" fragment="billing-branches">
+                  <i class="bi bi-plus-lg" aria-hidden="true"></i>{{ createBranchLabel() }}
+                </a>
               </div>
               <div class="branch-list">
               @for (branch of visibleBranches(); track branch.id) {
-                <article class="card branch-card">
+                <article class="card branch-card" [class.current-branch]="branch.current_workspace">
                     <button type="button" class="branch-card-header" [attr.aria-expanded]="expandedBranch() === branch.id"
                       [attr.aria-controls]="'branch-members-' + branch.id" (click)="toggleBranch(branch)">
                       <span class="branch-card-name"><strong>{{ branch.legal_name }}</strong>@if (branch.cnpj_masked) { <small class="muted">CNPJ {{ branch.cnpj_masked }}</small> }</span>
@@ -495,7 +507,10 @@ export class TeamPageComponent implements OnInit {
         return;
       }
       this.setTeam(team);
-      if (team.can_request_branch) await this.loadBranches(tenant.id);
+      if (team.can_request_branch) {
+        this.showCurrentWorkspace();
+        await this.loadBranches(tenant.id);
+      }
     } catch (error) { await this.feedback.error(error); }
     finally { this.loading.set(false); }
   }
@@ -562,11 +577,14 @@ export class TeamPageComponent implements OnInit {
   setBranchSearch(event: Event): void {
     this.branchSearch.set((event.target as HTMLInputElement).value);
     this.branchPage.set(0);
-    this.expandedBranch.set(null);
+    this.showCurrentWorkspace();
   }
   moveBranchPage(direction: number): void {
     this.branchPage.update(page => Math.max(0, Math.min(page + direction, this.branchPageCount() - 1)));
-    this.expandedBranch.set(null);
+    this.showCurrentWorkspace();
+  }
+  private showCurrentWorkspace(): void {
+    this.expandedBranch.set(this.visibleBranches().find(branch => branch.current_workspace)?.id ?? null);
   }
   branchCopy(key: 'search' | 'noResults' | 'previous' | 'next'): string {
     return this.local({

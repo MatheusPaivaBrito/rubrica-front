@@ -60,15 +60,17 @@ interface BusinessUpgradeReview {
               @if (showPortalAction()) {
                 <div class="actions summary-actions"><button type="button" class="button secondary" [disabled]="submitting()" (click)="manageSubscription()"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ manageSubscriptionLabel() }}</button></div>
               }
-              @if (selectedTenant()?.kind === 'business' && businessEligible() && account()?.provider === 'stripe' && account()?.provider_subscription_id) {
-                <app-billing-capacity [tenantId]="tenantId()" (changed)="reloadCapacityAccount()" />
+              @if (businessCapacityPlan(); as plan) {
+                <app-billing-capacity [tenantId]="tenantId()" [stripeSubscription]="hasStripeSubscription()"
+                  [canActivateTestSubscription]="!!account()?.can_activate_test_subscription" [activating]="submitting()"
+                  (changed)="reloadCapacityAccount()" (activate)="activateTestSubscription(plan)" />
               }
               @if (closureState()?.can_request_branch) {
                 <app-billing-branches [tenantId]="tenantId()" [price]="branchPrice()" />
               }
             </article>
             @if ((canSubscribe() || showPortalAction()) && closureState()?.organization_root !== false) {
-              <details class="card billing-plans" [open]="!hasActivePlan()">
+              <details class="card billing-plans" [open]="revealPlans() || !hasActivePlan()">
               <summary><span>{{ hasActivePlan() ? i18n.text('changePlan') : sectionLabel('plans') }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
               <div class="plans-body">
               <div class="billing-interval" role="group" [attr.aria-label]="sectionLabel('frequency')"><button type="button" [attr.aria-pressed]="billingInterval() === 'month'" (click)="selectInterval('month')">{{ monthlyLabel() }}</button><button type="button" [attr.aria-pressed]="billingInterval() === 'year'" (click)="selectInterval('year')">{{ annualLabel() }}</button></div>
@@ -82,7 +84,8 @@ interface BusinessUpgradeReview {
               </div>
             @if (needsBusinessReview()) {
               <section class="business-card">
-                <h2>{{ businessReviewLabel() }}</h2>
+                <h2>{{ newBusinessWorkspaceLabel() }}</h2>
+                <p class="muted">{{ newBusinessWorkspaceHelp() }}</p>
                 @if (businessReview() && businessReview()?.status !== 'rejected') {
                   <p>{{ businessReview()?.legal_name }} · {{ businessReview()?.cnpj_masked }} · {{ businessReviewStatus() }}</p>
                 } @else {
@@ -97,7 +100,7 @@ interface BusinessUpgradeReview {
               </section>
             }
             <div class="actions">
-              @if (canSubscribe() || needsBusinessReview()) { <button class="button" [disabled]="submitting() || (needsBusinessReview() && businessReview()?.status !== 'approved')" (click)="checkout()"><i class="bi bi-box-arrow-up-right"></i> {{ i18n.text('subscribe') }}</button> }
+              @if (canSubscribe() || needsBusinessReview()) { <button class="button" [disabled]="submitting() || (needsBusinessReview() && businessReview()?.status !== 'approved')" (click)="checkout()"><i class="bi bi-box-arrow-up-right"></i> {{ needsBusinessReview() ? subscribeBusinessLabel() : i18n.text('subscribe') }}</button> }
               @if (showPortalAction() && !needsBusinessReview()) { <button class="button" [disabled]="submitting()" (click)="portal()"><i class="bi bi-arrow-left-right"></i> {{ confirmChangeLabel() }}</button> }
             </div>
             @if (checkoutUrl()) { <div class="checkout-qr"><img [src]="checkoutQrCode()" [alt]="i18n.text('checkoutQrAlt')" /><div><strong>{{ i18n.text('checkoutFinalize') }}</strong><p>{{ i18n.text('checkoutScan') }}</p><button class="button" (click)="openCheckout()">{{ i18n.text('openStripe') }}</button></div></div> }
@@ -210,6 +213,7 @@ export class BillingPageComponent implements OnInit {
   businessLegalName = '';
   businessCnpj = '';
   readonly businessReview = signal<BusinessUpgradeReview | null>(null);
+  readonly revealPlans = signal(false);
   readonly selectedTenantCurrency = computed(() => this.tenants().find(tenant => tenant.id === this.tenantId())?.currency ?? 'USD');
   readonly availability = computed(() => {
     const account = this.account();
@@ -329,7 +333,7 @@ export class BillingPageComponent implements OnInit {
     if (!account) return false;
     if (plan === 'rubrica_base' && this.selectedTenant()?.kind === 'business') return false;
     const current = account.current_product_code === 'rubrica_mvp' ? 'rubrica_base' : account.current_product_code;
-    return account.status !== 'active' || plan !== current;
+    return account.status !== 'active' || plan !== current || !!account.can_activate_test_subscription;
   }
   availablePlans(): ('rubrica_base' | 'rubrica_intermediate' | 'rubrica_team')[] {
     return (['rubrica_base', 'rubrica_intermediate', 'rubrica_team'] as const).filter(plan => this.planSelectable(plan));
@@ -407,6 +411,44 @@ export class BillingPageComponent implements OnInit {
   monthlyLabel(): string { return this.local({ 'pt-BR':'Mensal', en:'Monthly', es:'Mensual', 'ja-JP':'月払い' }); }
   annualLabel(): string { return this.local({ 'pt-BR':'Anual', en:'Annual', es:'Anual', 'ja-JP':'年払い' }); }
   private local(values: Record<'pt-BR' | 'en' | 'es' | 'ja-JP', string>): string { return values[this.i18n.locale()]; }
+
+  businessCapacityPlan(): 'rubrica_intermediate' | 'rubrica_team' | null {
+    const account = this.account();
+    const plan = account?.current_product_code;
+    if (this.selectedTenant()?.kind !== 'business' || account?.complimentary_lifetime) return null;
+    return plan === 'rubrica_intermediate' || plan === 'rubrica_team' ? plan : null;
+  }
+
+  hasStripeSubscription(): boolean {
+    const account = this.account();
+    return Boolean(account?.provider === 'stripe' && account.provider_subscription_id);
+  }
+
+  activateTestSubscription(plan: 'rubrica_intermediate' | 'rubrica_team'): Promise<void> {
+    this.selectPlan(plan);
+    this.selectInterval('month');
+    this.revealPlans.set(true);
+    return this.checkout();
+  }
+
+  newBusinessWorkspaceLabel(): string {
+    return this.local({ 'pt-BR': 'Novo workspace empresarial', en: 'New business workspace',
+      es: 'Nuevo espacio de trabajo empresarial', 'ja-JP': '新しい法人ワークスペース' });
+  }
+
+  newBusinessWorkspaceHelp(): string {
+    return this.local({
+      'pt-BR': 'Informe a razão social e o CNPJ para análise. Após a aprovação e o pagamento, você terá um novo workspace para a empresa, com seus próprios documentos e membros. Seu workspace pessoal e seus arquivos continuam disponíveis.',
+      en: 'Submit the legal name and CNPJ for review. After approval and payment, the business gets its own workspace, documents, and members. Your personal workspace and files remain available.',
+      es: 'Envía la razón social y el CNPJ para revisión. Tras la aprobación y el pago, la empresa tendrá un espacio propio con sus documentos y miembros. Tu espacio personal y tus archivos seguirán disponibles.',
+      'ja-JP': '法人名とCNPJを提出してください。審査と支払いの完了後、書類とメンバーを管理できる法人専用のワークスペースが作成されます。個人用ワークスペースと書類は引き続き利用できます。',
+    });
+  }
+
+  subscribeBusinessLabel(): string {
+    return this.local({ 'pt-BR': 'Contratar workspace empresarial', en: 'Subscribe for a business workspace',
+      es: 'Contratar espacio empresarial', 'ja-JP': '法人ワークスペースを契約' });
+  }
 
   needsBusinessReview(): boolean {
     return this.selectedTenant()?.kind === 'personal' && this.selectedPlan() !== 'rubrica_base';
@@ -508,6 +550,7 @@ export class BillingPageComponent implements OnInit {
   private async loadAccount(): Promise<void> {
     const id = this.tenantId();
     this.businessReview.set(null);
+    this.revealPlans.set(false);
     this.closureState.set(null);
     this.account.set(null);
     this.planPrices.set([]);

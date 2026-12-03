@@ -5,11 +5,14 @@ const branch = {
 };
 const other = { ...branch, id: 'other-id', slug: 'outra', name: 'Outra filial' };
 
-async function mockBilling(page: Page, subscribed = true, capacity = false) {
+async function mockBilling(
+  page: Page, subscribed = true, capacity = false, options: { seeded?: boolean; personal?: boolean } = {},
+) {
   const reads: string[] = [];
   const syncs: string[] = [];
   const purchases: unknown[] = [];
   const quotes: unknown[] = [];
+  const checkouts: unknown[] = [];
   await page.route('**/*', async route => {
     const path = new URL(route.request().url()).pathname;
     const json = (body: unknown) => route.fulfill({ json: body });
@@ -19,7 +22,12 @@ async function mockBilling(page: Page, subscribed = true, capacity = false) {
       mfa_enabled: true, mfa_setup_required: false, roles: ['administrator'],
       permission_keys: ['documents:read', 'documents:write'],
     });
-    if (path === '/tenants') return json([other, branch]);
+    if (path === '/tenants') return json([other, options.personal ? { ...branch, kind: 'personal' } : branch]);
+    if (path.endsWith('/business-upgrade-review')) return json(null);
+    if (path === '/billing/tenants/branch-id/checkout') {
+      checkouts.push(route.request().postDataJSON());
+      return json({ checkout_url: 'https://checkout.stripe.com/pay/fixture' });
+    }
     if (path.endsWith('/team')) return json({ members: [], requires_selection: false, can_request_branch: capacity });
     if (path.endsWith('/plan-prices')) return json(capacity
       ? [{ product_code: 'rubrica_branch', billing_interval: 'month', currency: 'BRL', unit_amount: 4990 }] : []);
@@ -47,15 +55,16 @@ async function mockBilling(page: Page, subscribed = true, capacity = false) {
     (sync ? syncs : reads).push(id);
     return json({
       id: `account-${id}`, tenant_id: id, status: subscribed ? 'active' : 'not_configured',
-      current_product_code: subscribed ? (sync ? 'rubrica_team' : capacity ? 'rubrica_intermediate' : 'rubrica_base') : null,
-      provider: capacity ? 'stripe' : null,
-      provider_customer_id: subscribed ? 'cus_example' : null,
-      provider_subscription_id: subscribed ? 'sub_example' : null,
+      current_product_code: subscribed ? (sync || options.seeded ? 'rubrica_team' : capacity ? 'rubrica_intermediate' : 'rubrica_base') : null,
+      provider: capacity ? 'stripe' : options.seeded ? 'fake' : null,
+      can_activate_test_subscription: !!options.seeded,
+      provider_customer_id: subscribed && !options.seeded ? 'cus_example' : null,
+      provider_subscription_id: subscribed && !options.seeded ? 'sub_example' : null,
       signatures_used: 0, signatures_remaining: 5, free_signatures_limit: 5,
       files_limit: subscribed ? (sync ? 220 : 20) : null, files_uploaded_in_period: 0,
     });
   });
-  return { reads, syncs, purchases, quotes };
+  return { reads, syncs, purchases, quotes, checkouts };
 }
 
 test('retorno do Stripe sincroniza uma vez e somente a filial indicada', async ({ page }) => {
@@ -121,4 +130,28 @@ test('admin cota somente documentos antes de confirmar e vê o preço da filial'
   await expect(page.getByText('Filial aprovada')).toBeVisible();
   await expect(page.getByText(/49,90.*mês/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Contratar no Stripe' })).toBeVisible();
+});
+
+
+test('workspace de seed mostra os adicionais e permite contratar o mesmo plano mensal no Stripe', async ({ page }) => {
+  const { checkouts, quotes } = await mockBilling(page, true, false, { seeded: true });
+  await page.goto('/plan?tenant=branch-id');
+
+  await expect(page.getByRole('heading', { name: 'Assentos e documentos extras' })).toBeVisible();
+  await expect(page.getByText(/Ative uma assinatura mensal deste workspace/)).toBeVisible();
+  await page.getByRole('button', { name: 'Ativar assinatura de teste' }).click();
+  await expect.poll(() => checkouts).toEqual([{ product_code: 'rubrica_team', billing_interval: 'month' }]);
+  await expect(page.getByText('Finalize sua assinatura')).toBeVisible();
+  expect(quotes).toEqual([]);
+});
+
+test('plano empresarial explica a criação de outro workspace a partir do pessoal', async ({ page }) => {
+  const { checkouts } = await mockBilling(page, false, false, { personal: true });
+  await page.goto('/plan?tenant=branch-id');
+
+  await page.getByRole('button', { name: /^Profissional/ }).click();
+  await expect(page.getByRole('heading', { name: 'Novo workspace empresarial' })).toBeVisible();
+  await expect(page.getByText(/Seu workspace pessoal e seus arquivos continuam disponíveis/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Contratar workspace empresarial' })).toBeDisabled();
+  expect(checkouts).toEqual([]);
 });

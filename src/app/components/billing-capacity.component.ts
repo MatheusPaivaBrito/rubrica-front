@@ -25,22 +25,22 @@ interface Quote extends Capacity {
 }
 
 const COPY = {
-  'pt-BR': { plan: 'Plano base', seat: 'Assentos extras', document: 'Documentos extras', total: 'Subtotal da assinatura', month: '/ mês', year: '/ ano',
+  'pt-BR': { title: 'Assentos e documentos extras', activation: 'Ative uma assinatura mensal deste workspace no Stripe para comprar adicionais.', activate: 'Ativar assinatura de teste', plan: 'Plano base', seat: 'Assentos extras', document: 'Documentos extras', total: 'Subtotal da assinatura', month: '/ mês', year: '/ ano',
     add: 'Adicionar capacidade', quote: 'Ver cotação', confirm: 'Confirmar compra', now: 'Cobrança estimada agora', next: 'Novo subtotal mensal',
     seatsAfter: 'Total de assentos', documentsAfter: 'Franquia de documentos', upgrade: 'Cotar troca para Equipe', upgradeConfirm: 'Confirmar troca para Equipe',
     alternative: 'Equipe sai por', saving: 'Economia mensal', keeping: 'com os extras já contratados', annual: 'Adicionais disponíveis para contratos mensais.',
     payInvoice: 'Abrir fatura no Stripe', pending: 'Aguardando confirmação do pagamento.', unavailable: 'Valores da assinatura indisponíveis no momento.' },
-  en: { plan: 'Base plan', seat: 'Extra seats', document: 'Extra documents', total: 'Subscription subtotal', month: '/ month', year: '/ year',
+  en: { title: 'Extra seats and documents', activation: 'Activate a monthly Stripe subscription for this workspace to purchase add-ons.', activate: 'Activate test subscription', plan: 'Base plan', seat: 'Extra seats', document: 'Extra documents', total: 'Subscription subtotal', month: '/ month', year: '/ year',
     add: 'Add capacity', quote: 'Get quote', confirm: 'Confirm purchase', now: 'Estimated charge now', next: 'New monthly subtotal',
     seatsAfter: 'Total seats', documentsAfter: 'Document allowance', upgrade: 'Get Team upgrade quote', upgradeConfirm: 'Confirm Team upgrade',
     alternative: 'Team costs', saving: 'Monthly savings', keeping: 'with your existing add-ons', annual: 'Add-ons are available on monthly subscriptions.',
     payInvoice: 'Open Stripe invoice', pending: 'Waiting for payment confirmation.', unavailable: 'Subscription prices are temporarily unavailable.' },
-  es: { plan: 'Plan base', seat: 'Asientos extra', document: 'Documentos extra', total: 'Subtotal de la suscripción', month: '/ mes', year: '/ año',
+  es: { title: 'Asientos y documentos extra', activation: 'Activa una suscripción mensual de este espacio en Stripe para comprar complementos.', activate: 'Activar suscripción de prueba', plan: 'Plan base', seat: 'Asientos extra', document: 'Documentos extra', total: 'Subtotal de la suscripción', month: '/ mes', year: '/ año',
     add: 'Ampliar capacidad', quote: 'Ver cotización', confirm: 'Confirmar compra', now: 'Cobro estimado ahora', next: 'Nuevo subtotal mensual',
     seatsAfter: 'Total de asientos', documentsAfter: 'Cuota de documentos', upgrade: 'Cotizar cambio a Equipo', upgradeConfirm: 'Confirmar cambio a Equipo',
     alternative: 'Equipo cuesta', saving: 'Ahorro mensual', keeping: 'con los complementos actuales', annual: 'Complementos disponibles en suscripciones mensuales.',
     payInvoice: 'Abrir factura en Stripe', pending: 'A la espera de la confirmación del pago.', unavailable: 'Los precios de la suscripción no están disponibles.' },
-  'ja-JP': { plan: '基本プラン', seat: '追加シート', document: '追加書類', total: '契約の小計', month: '/ 月', year: '/ 年',
+  'ja-JP': { title: '追加シートと書類', activation: '追加購入には、このワークスペースの月額契約をStripeで有効にしてください。', activate: 'テスト契約を有効にする', plan: '基本プラン', seat: '追加シート', document: '追加書類', total: '契約の小計', month: '/ 月', year: '/ 年',
     add: '利用枠を追加', quote: '見積もりを表示', confirm: '購入を確定', now: '今回の請求見込み', next: '変更後の月額小計',
     seatsAfter: '合計シート数', documentsAfter: '書類の利用枠', upgrade: 'チームへの変更を見積もる', upgradeConfirm: 'チームへの変更を確定',
     alternative: 'チームの料金', saving: '月額の節約額', keeping: '現在の追加分を含む', annual: '追加購入は月払いの契約で利用できます。',
@@ -52,8 +52,9 @@ const COPY = {
   standalone: true,
   imports: [FormsModule],
   template: `
-    @if (summary(); as current) {
-      <section class="capacity">
+    <section class="capacity" aria-labelledby="capacity-title">
+      <h3 id="capacity-title">{{ copy().title }}</h3>
+      @if (summary(); as current) {
         <dl class="breakdown">
           @for (line of current.lines; track line.kind) {
             <div><dt>{{ copy()[line.kind] }} <span>{{ line.quantity }} × {{ money(line.unit_amount_minor, current.currency) }}</span></dt>
@@ -100,13 +101,20 @@ const COPY = {
             }
           </details>
         }
-      </section>
-    } @else if (unavailable()) {
-      <p class="muted">{{ copy().unavailable }}</p>
-    }
+      } @else if (!stripeSubscription()) {
+        <p class="muted">{{ copy().activation }}</p>
+        @if (canActivateTestSubscription()) {
+          <button type="button" class="button secondary" [disabled]="activating()" (click)="activate.emit()">{{ copy().activate }}</button>
+        }
+      } @else {
+        <p class="muted" role="status">{{ unavailable() ? copy().unavailable : i18n.text('loading') }}</p>
+      }
+    </section>
   `,
   styles: [`
     .capacity { margin-top: 1rem; border-top: 1px solid #e6ecf3; padding-top: .85rem; }
+    .capacity h3 { font-size: 1rem; margin: 0 0 .5rem; letter-spacing: 0; }
+    .capacity p { margin: .5rem 0 .75rem; }
     .breakdown { margin: 0; display: grid; gap: .4rem; }
     .breakdown div { display: flex; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
     .breakdown dd { margin: 0; text-align: right; white-space: nowrap; }
@@ -124,11 +132,15 @@ const COPY = {
 })
 export class BillingCapacityComponent {
   readonly tenantId = input.required<string>();
+  readonly stripeSubscription = input.required<boolean>();
+  readonly canActivateTestSubscription = input(false);
+  readonly activating = input(false);
+  readonly activate = output<void>();
   readonly changed = output<void>();
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
-  private readonly i18n = inject(I18nService);
+  readonly i18n = inject(I18nService);
   readonly summary = signal<Capacity | null>(null);
   readonly quote = signal<Quote | null>(null);
   readonly quotedUpgrade = signal(false);
@@ -146,7 +158,7 @@ export class BillingCapacityComponent {
       this.unavailable.set(false);
       this.opened.set(false);
       this.clearQuote();
-      void this.load(id);
+      if (this.stripeSubscription()) void this.load(id);
     });
   }
 
@@ -159,9 +171,9 @@ export class BillingCapacityComponent {
   private async load(id: string): Promise<void> {
     try {
       const summary = await firstValueFrom(this.api.get<Capacity>(`/billing/tenants/${id}/capacity`));
-      if (id === this.tenantId()) this.summary.set(summary);
+      if (id === this.tenantId() && this.stripeSubscription()) this.summary.set(summary);
     } catch {
-      if (id === this.tenantId()) this.unavailable.set(true);
+      if (id === this.tenantId() && this.stripeSubscription()) this.unavailable.set(true);
     }
   }
 

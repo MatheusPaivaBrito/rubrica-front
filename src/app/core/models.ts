@@ -54,6 +54,7 @@ export interface BillingAccount {
   serproid_signature?: boolean;
   team_management?: boolean;
   provider?: string | null;
+  can_activate_test_subscription?: boolean;
   provider_customer_id?: string | null;
   provider_subscription_id?: string | null;
   current_period_ends_at?: string | null;
