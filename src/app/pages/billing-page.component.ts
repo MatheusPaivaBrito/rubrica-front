@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -10,6 +10,8 @@ import { AuthService, tenantDashboardUrl } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
 import { I18nService } from '../core/i18n.service';
 import { BillingAccount, BillingCheckout, BillingPortal, TenantItem, TenantTeam } from '../core/models';
+import { BillingCapacityComponent } from '../components/billing-capacity.component';
+import { BillingBranchesComponent } from '../components/billing-branches.component';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 
 interface BillingPlanPrice {
@@ -27,7 +29,7 @@ interface BusinessUpgradeReview {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, WorkspaceSidebarComponent],
+  imports: [FormsModule, WorkspaceSidebarComponent, BillingCapacityComponent, BillingBranchesComponent],
   template: `
     <main class="shell">
       <div class="workspace-layout">
@@ -58,13 +60,18 @@ interface BusinessUpgradeReview {
               @if (showPortalAction()) {
                 <div class="actions summary-actions"><button type="button" class="button secondary" [disabled]="submitting()" (click)="manageSubscription()"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ manageSubscriptionLabel() }}</button></div>
               }
+              @if (selectedTenant()?.kind === 'business' && businessEligible() && account()?.provider === 'stripe' && account()?.provider_subscription_id) {
+                <app-billing-capacity [tenantId]="tenantId()" (changed)="reloadCapacityAccount()" />
+              }
+              @if (closureState()?.can_request_branch) {
+                <app-billing-branches [tenantId]="tenantId()" [price]="branchPrice()" />
+              }
             </article>
-            @if (canSubscribe() || showPortalAction()) {
-              <article class="card billing-plans">
-              <header class="plans-header">
-                <h2>{{ sectionLabel('plans') }}</h2>
-                <div class="billing-interval" role="group" [attr.aria-label]="sectionLabel('frequency')"><button type="button" [attr.aria-pressed]="billingInterval() === 'month'" (click)="selectInterval('month')">{{ monthlyLabel() }}</button><button type="button" [attr.aria-pressed]="billingInterval() === 'year'" (click)="selectInterval('year')">{{ annualLabel() }}</button></div>
-              </header>
+            @if ((canSubscribe() || showPortalAction()) && closureState()?.organization_root !== false) {
+              <details class="card billing-plans" [open]="!hasActivePlan()">
+              <summary><span>{{ hasActivePlan() ? i18n.text('changePlan') : sectionLabel('plans') }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+              <div class="plans-body">
+              <div class="billing-interval" role="group" [attr.aria-label]="sectionLabel('frequency')"><button type="button" [attr.aria-pressed]="billingInterval() === 'month'" (click)="selectInterval('month')">{{ monthlyLabel() }}</button><button type="button" [attr.aria-pressed]="billingInterval() === 'year'" (click)="selectInterval('year')">{{ annualLabel() }}</button></div>
               <div class="plans" [class.two-options]="availablePlans().length === 2">
                 @for (plan of availablePlans(); track plan) {
                   <button type="button" class="plan-option" [attr.aria-pressed]="selectedPlan() === plan" [class.selected]="selectedPlan() === plan" (click)="selectPlan(plan)">
@@ -94,7 +101,8 @@ interface BusinessUpgradeReview {
               @if (showPortalAction() && !needsBusinessReview()) { <button class="button" [disabled]="submitting()" (click)="portal()"><i class="bi bi-arrow-left-right"></i> {{ confirmChangeLabel() }}</button> }
             </div>
             @if (checkoutUrl()) { <div class="checkout-qr"><img [src]="checkoutQrCode()" [alt]="i18n.text('checkoutQrAlt')" /><div><strong>{{ i18n.text('checkoutFinalize') }}</strong><p>{{ i18n.text('checkoutScan') }}</p><button class="button" (click)="openCheckout()">{{ i18n.text('openStripe') }}</button></div></div> }
-              </article>
+              </div>
+              </details>
             }
             @if (selectedTenant()?.kind !== 'business' && businessEligible() && !needsBusinessReview()) {
               <section class="card business-card business-registration"><div><p class="eyebrow">{{ businessEyebrow() }}</p><h2>{{ businessPendingTitle() }}</h2><p class="muted">{{ businessFormHelp() }}</p></div><span class="status" data-status="pending">{{ pendingLabel() }}</span>
@@ -136,10 +144,10 @@ interface BusinessUpgradeReview {
   `,
   styles: [`
     .billing-container { max-width: 1050px; display: grid; align-content: start; gap: 1rem; padding-top: 2rem; padding-bottom: 3rem; }
-    .billing-heading h1, .billing-heading p, .summary-header h2, .summary-header p, .plans-header h2 { margin: 0; }
+    .billing-heading h1, .billing-heading p, .summary-header h2, .summary-header p { margin: 0; }
     .billing-heading p { margin-top: .3rem; }
-    .billing-summary, .billing-plans { padding: clamp(1rem, 2.2vw, 1.6rem); min-width: 0; }
-    .summary-header, .plans-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap; }
+    .billing-summary { padding: clamp(1rem, 2.2vw, 1.6rem); min-width: 0; }
+    .summary-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap; }
     .summary-header h2 { margin: .2rem 0 .35rem; font-size: clamp(1.45rem, 2.4vw, 2rem); }
     .summary-header > div > p:first-child { font-size: .85rem; font-weight: 700; }
     .status { align-self: flex-start; background: #eef2f7; color: #334155; padding: .4rem .7rem; border-radius: 999px; font-size: .82rem; font-weight: 750; }
@@ -148,12 +156,11 @@ interface BusinessUpgradeReview {
     .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 1.2rem 0 0; padding-top: 1rem; border-top: 1px solid #e6ecf3; }
     .metrics dt { color: #52647a; font-size: .85rem; }
     .metrics dd { margin: .3rem 0 0; font-weight: 750; }
-    .plans-header { align-items: center; }
     .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; }
     .plans.two-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .plan-option { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; min-width: 0; padding: 1rem; border: 1px solid #d4deea; border-radius: 12px; color: #1c293b; background: #fff; text-align: left; cursor: pointer; }
     .plan-option.selected { border-color: #a82035; background: #fff8f8; box-shadow: 0 0 0 1px #a82035; }
-    .plan-option:focus-visible, .billing-interval button:focus-visible, .closure-card summary:focus-visible { outline: 2px solid #a82035; outline-offset: 3px; }
+    .plan-option:focus-visible, .billing-interval button:focus-visible, summary:focus-visible { outline: 2px solid #a82035; outline-offset: 3px; }
     .plan-option .plan-price { font-size: 1.2rem; font-weight: 750; }
     .plan-option ul { margin: .5rem 0 0; padding-left: 1.15rem; color: #475569; }
     .plan-option li + li { margin-top: .3rem; }
@@ -169,11 +176,13 @@ interface BusinessUpgradeReview {
     .business-registration { margin-top: 0; }
     .business-card h2 { margin: 0 0 .5rem; }
     .business-registration-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) auto; gap: .75rem; align-items: end; }
-    .closure-card { padding: 0; }
-    .closure-card summary { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: 1rem 1.25rem; list-style: none; font-weight: 750; cursor: pointer; }
-    .closure-card summary::-webkit-details-marker { display: none; }
-    .closure-card[open] summary i { transform: rotate(180deg); }
-    .closure-body { padding: 0 1.25rem 1rem; }
+    .billing-plans, .closure-card { padding: 0; min-width: 0; }
+    summary { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: 1rem 1.25rem; list-style: none; font-weight: 750; cursor: pointer; }
+    summary::-webkit-details-marker { display: none; }
+    details[open] > summary i { transform: rotate(180deg); }
+    .plans-body, .closure-body { padding: 0 1.25rem 1rem; }
+    .closure-card { background: transparent; box-shadow: none; }
+    .closure-card summary { color: #52647a; font-size: .9rem; }
     .closure-body p { margin: 0 0 .65rem; }
     .closure-actions { justify-content: flex-start; }
     @media (max-width: 700px) {
@@ -310,10 +319,15 @@ export class BillingPageComponent implements OnInit {
   }
   usageLabel(): string { const account = this.account(); return account && this.fileLimit(account) !== null ? this.i18n.text('monthlyUsage') : this.i18n.text('usage'); }
   usageValue(): string { const account = this.account(); if (!account) return this.i18n.text('unavailable'); return this.fileLimit(account) !== null ? this.i18n.text('files', { count: this.filesUsed(account) }) : this.i18n.text('signatures', { count: account.signatures_used }); }
+  hasActivePlan(): boolean {
+    const account = this.account();
+    return Boolean(account?.current_product_code && ['active', 'past_due', 'trialing'].includes(account.status));
+  }
   canSubscribe(): boolean { const account = this.account(); return Boolean(account && !account.complimentary_lifetime && (!account.provider_subscription_id || ['cancelled', 'not_configured'].includes(account.status)) && (['rubrica_base', 'rubrica_intermediate', 'rubrica_team'] as const).some(plan => this.planSelectable(plan))); }
   planSelectable(plan: 'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'): boolean {
     const account = this.account();
     if (!account) return false;
+    if (plan === 'rubrica_base' && this.selectedTenant()?.kind === 'business') return false;
     const current = account.current_product_code === 'rubrica_mvp' ? 'rubrica_base' : account.current_product_code;
     return account.status !== 'active' || plan !== current;
   }
@@ -344,7 +358,15 @@ export class BillingPageComponent implements OnInit {
   }
   showPortalAction(): boolean { const account = this.account(); return Boolean(account && !account.complimentary_lifetime && account.provider_customer_id && account.provider_subscription_id); }
   portalActionLabel(): string { const account = this.account(); if (account?.cancel_at_period_end) return this.i18n.text('reactivateSubscription'); if (account?.current_product_code === 'rubrica_base' && this.fileLimit(account) !== null) return this.i18n.text('upgradePlan'); if (account?.current_product_code === 'rubrica_intermediate' && this.fileLimit(account) !== null) return this.i18n.text('changePlan'); return this.i18n.text('manageSubscription'); }
-  confirmChangeLabel(): string { return this.local({ 'pt-BR':'Confirmar troca no Stripe', en:'Confirm change in Stripe', es:'Confirmar cambio en Stripe', 'ja-JP':'Stripeで変更を確認' }); }
+  canQuoteTeamUpgrade(): boolean {
+    return Boolean(this.capacityComponent?.summary()?.can_purchase
+      && this.account()?.current_product_code === 'rubrica_intermediate'
+      && this.selectedPlan() === 'rubrica_team' && this.billingInterval() === 'month'
+      && this.closureState()?.organization_root);
+  }
+  confirmChangeLabel(): string {
+    if (this.canQuoteTeamUpgrade()) return this.local({ 'pt-BR': 'Ver cotação da troca', en: 'Get plan change quote', es: 'Ver cotización del cambio', 'ja-JP': 'プラン変更を見積もる' });
+    return this.local({ 'pt-BR':'Confirmar troca no Stripe', en:'Confirm change in Stripe', es:'Confirmar cambio en Stripe', 'ja-JP':'Stripeで変更を確認' }); }
   planPrice(plan: 'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'): string {
     const price = this.planPrices().find(item =>
       item.product_code === plan && item.billing_interval === this.billingInterval(),
@@ -355,6 +377,21 @@ export class BillingPageComponent implements OnInit {
     return new Intl.NumberFormat(this.i18n.locale(), {
       style: 'currency', currency: price.currency,
     }).format(price.unit_amount / divisor);
+  }
+  branchPrice(): BillingPlanPrice | undefined {
+    return this.planPrices().find(price => price.product_code === 'rubrica_branch');
+  }
+  async reloadCapacityAccount(): Promise<void> {
+    const id = this.tenantId();
+    try {
+      const account = await firstValueFrom(this.api.get<BillingAccount>(`/billing/tenants/${id}/account`));
+      if (id !== this.tenantId()) return;
+      this.account.set(account);
+      this.selectedPlan.set(this.availablePlans()[0] ?? 'rubrica_base');
+      void this.loadPlanPrices(id);
+    } catch (error) {
+      if (id === this.tenantId()) await this.feedback.error(error);
+    }
   }
   businessEligible(): boolean { const account = this.account(); return Boolean(account?.complimentary_lifetime || (['rubrica_intermediate', 'rubrica_team'].includes(account?.current_product_code ?? '') && ['active', 'past_due'].includes(account?.status ?? ''))); }
   businessEyebrow(): string { return this.local({ 'pt-BR':'CONTA EMPRESARIAL', en:'BUSINESS ACCOUNT', es:'CUENTA EMPRESARIAL', 'ja-JP':'法人アカウント' }); }
@@ -442,7 +479,16 @@ export class BillingPageComponent implements OnInit {
     } catch (error) { await this.feedback.error(error); }
     finally { this.submitting.set(false); }
   }
-  async portal(): Promise<void> { await this.redirect<BillingPortal>(`/billing/tenants/${this.tenantId()}/portal`, 'portal_url', { product_code: this.selectedPlan(), billing_interval: this.billingInterval() }); }
+  @ViewChild(BillingCapacityComponent) private capacityComponent?: BillingCapacityComponent;
+  async portal(): Promise<void> {
+    if (this.canQuoteTeamUpgrade()) {
+      await this.capacityComponent?.previewTeam();
+      return;
+    }
+    await this.redirect<BillingPortal>(`/billing/tenants/${this.tenantId()}/portal`, 'portal_url', {
+      product_code: this.selectedPlan(), billing_interval: this.billingInterval(),
+    });
+  }
   openCheckout(): void { if (this.checkoutUrl()) window.location.assign(this.checkoutUrl()); }
 
   private async refreshSubscription(): Promise<void> {

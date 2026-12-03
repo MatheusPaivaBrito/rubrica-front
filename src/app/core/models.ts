@@ -53,6 +53,7 @@ export interface BillingAccount {
   trusted_timestamp?: boolean;
   serproid_signature?: boolean;
   team_management?: boolean;
+  provider?: string | null;
   provider_customer_id?: string | null;
   provider_subscription_id?: string | null;
   current_period_ends_at?: string | null;

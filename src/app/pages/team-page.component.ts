@@ -1,7 +1,7 @@
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { StampAccess } from '../core/models';
 import { ApiService } from '../core/api.service';
@@ -26,7 +26,7 @@ interface BranchReview {
 }
 
 @Component({
-  standalone: true, imports: [WorkspaceSidebarComponent, FormsModule, NgTemplateOutlet, RubricaSelectComponent],
+  standalone: true, imports: [WorkspaceSidebarComponent, FormsModule, NgTemplateOutlet, RubricaSelectComponent, RouterLink],
   styles: [`
     .team-roster { padding: 0; overflow: visible; }
     .team-roster-header, .team-roster-footer {
@@ -75,7 +75,6 @@ interface BranchReview {
     .team-destructive { color: #a82035; }
     .branch-section { display: grid; gap: 1rem; }
     .branch-section h2, .branch-section p { margin: 0; }
-    .branch-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; gap: .75rem; }
     .branch-controls, .branch-list { display: grid; gap: .85rem; }
     .branch-card { padding: 0; }
     .branch-search { max-width: 23rem; }
@@ -100,7 +99,6 @@ interface BranchReview {
     .branch-card-body > .button { justify-self: start; }
     .branch-card-body td:first-child { overflow-wrap: anywhere; }
     @media (max-width: 700px) {
-      .branch-form { grid-template-columns: 1fr; }
       .team-member-summary { grid-template-columns: 1fr auto; gap: .65rem; }
       .team-member-identity { grid-column: 1 / -1; }
       .team-manage { grid-column: 1 / -1; justify-self: start; }
@@ -163,11 +161,7 @@ interface BranchReview {
             <section class="branch-section">
               <div class="card branch-controls">
               <h2>{{ branchLabel() }}</h2>
-              <form class="form branch-form" (ngSubmit)="requestBranch()">
-                <label>{{ i18n.text('name') }}<input name="branchName" [(ngModel)]="branchName" maxlength="240" required /></label>
-                <label>CNPJ<input name="branchCnpj" [(ngModel)]="branchCnpj" inputmode="numeric" required /></label>
-                <button type="submit" class="button" [disabled]="saving() || !branchName.trim() || !branchCnpj.trim()">{{ createBranchLabel() }}</button>
-              </form>
+              <a class="button secondary" routerLink="../plan" fragment="billing-branches">{{ createBranchLabel() }}</a>
               <label class="branch-search">{{ branchCopy('search') }}
                 <input type="search" [value]="branchSearch()" (input)="setBranchSearch($event)" />
               </label>
@@ -210,7 +204,7 @@ interface BranchReview {
                         } @else {
                           <p class="muted">{{ branchDetail(branch) }}</p>
                           @if (branch.status === 'approved' && !branch.workspace_closed) {
-                            <button type="button" class="button secondary" [disabled]="saving()" (click)="checkoutBranch(branch)">{{ branchCheckoutLabel() }}</button>
+                            <a class="button secondary" routerLink="../plan" fragment="billing-branches">{{ branchCheckoutLabel() }}</a>
                           }
                         }
                       </div></div>
@@ -407,8 +401,6 @@ export class TeamPageComponent implements OnInit {
   readonly branchLoading = signal<string | null>(null);
   readonly branchMembers = signal<Record<string, TenantMember[]>>({});
   readonly inviteBranch = signal<BranchReview | null>(null);
-  branchName = '';
-  branchCnpj = '';
   memberName = '';
   memberDocument = '';
   memberEmail = '';
@@ -604,37 +596,11 @@ export class TeamPageComponent implements OnInit {
         'ja-JP': '申請を受け付けました。CNPJの審査後に支払いが可能です。支払い確認後にメンバーを招待できます。',
       }),
       approved: this.local({ 'pt-BR': 'CNPJ aprovado. Conclua o pagamento para ativar a filial.', en: 'CNPJ approved. Complete payment to activate the branch.', es: 'CNPJ aprobado. Completa el pago para activar la sucursal.', 'ja-JP': 'CNPJが承認されました。支払いを完了して支店を有効にしてください。' }),
-      rejected: this.local({ 'pt-BR': 'Confira os dados e envie uma nova solicitação pelo formulário acima.', en: 'Check the details and resubmit using the form above.', es: 'Revisa los datos y vuelve a enviar la solicitud con el formulario.', 'ja-JP': '情報を確認し、上のフォームから再申請してください。' }),
+      rejected: this.local({ 'pt-BR': 'Confira os dados e envie uma nova solicitação em Plano e cobrança.', en: 'Check the details and resubmit in Plan and billing.', es: 'Revisa los datos y vuelve a enviar la solicitud en Plan y facturación.', 'ja-JP': '情報を確認し、プランとお支払いから再申請してください。' }),
     }[branch.status];
   }
   private async loadBranches(tenantId: string): Promise<void> {
     this.branches.set(await firstValueFrom(this.api.get<BranchReview[]>(`/tenants/${tenantId}/branches`)));
-  }
-  async requestBranch(): Promise<void> {
-    const tenant = this.tenant();
-    if (!tenant || this.saving()) return;
-    this.saving.set(true);
-    try {
-      await firstValueFrom(this.api.post<BranchReview>(`/tenants/${tenant.id}/branches`, {
-        legal_name: this.branchName.trim(), cnpj: this.branchCnpj.trim(),
-      }));
-      this.branchName = '';
-      this.branchCnpj = '';
-      await this.loadBranches(tenant.id);
-    } catch (error) { await this.feedback.error(error); }
-    finally { this.saving.set(false); }
-  }
-  async checkoutBranch(branch: BranchReview): Promise<void> {
-    const tenant = this.tenant();
-    if (!tenant || this.saving()) return;
-    this.saving.set(true);
-    try {
-      const result = await firstValueFrom(this.api.post<{ checkout_url: string }>(
-        `/billing/tenants/${tenant.id}/branches/${branch.id}/checkout`, {},
-      ));
-      window.location.assign(result.checkout_url);
-    } catch (error) { await this.feedback.error(error); }
-    finally { this.saving.set(false); }
   }
   private setTeam(team: TenantTeam) {
     this.team.set(team);

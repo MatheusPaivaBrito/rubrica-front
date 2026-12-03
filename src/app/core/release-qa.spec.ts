@@ -315,6 +315,7 @@ describe('release QA for session and workspace state', () => {
   it('QA400-FE-23 treats the legacy active plan as Essential while showing the other plans', () => {
     const billing = {
       account: () => ({ status: 'active', current_product_code: 'rubrica_mvp' }),
+      selectedTenant: () => ({ kind: 'personal' }),
       planSelectable: BillingPageComponent.prototype.planSelectable,
     } as unknown as BillingPageComponent;
     expect(BillingPageComponent.prototype.availablePlans.call(billing)).toEqual(['rubrica_intermediate', 'rubrica_team']);
