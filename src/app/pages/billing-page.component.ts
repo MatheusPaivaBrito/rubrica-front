@@ -51,29 +51,41 @@ interface BusinessUpgradeReview {
             <article class="card billing-summary">
               <div class="summary-header">
                 <div><p class="muted">{{ sectionLabel('current') }}</p><h2>{{ planName() }}</h2><p class="muted">{{ planHelp() }}</p></div>
-                <span class="status" [attr.data-status]="account()!.complimentary_lifetime ? 'complimentary' : account()!.status">{{ account()!.complimentary_lifetime ? i18n.text('complimentary') : statusLabel(account()!.status) }}</span>
+                <div class="summary-controls">
+                  <span class="status" [attr.data-status]="account()!.complimentary_lifetime ? 'complimentary' : account()!.status">{{ account()!.complimentary_lifetime ? i18n.text('complimentary') : statusLabel(account()!.status) }}</span>
+                  @if (showPortalAction()) {
+                    <button type="button" class="button secondary" [disabled]="submitting()" (click)="manageSubscription()">
+                      {{ manageSubscriptionLabel() }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    </button>
+                  }
+                </div>
               </div>
               <dl class="metrics">
                 <div><dt>{{ usageLabel() }}</dt><dd>{{ usageValue() }}</dd></div>
                 <div><dt>{{ i18n.text('availableNow') }}</dt><dd>{{ availability() }}</dd></div>
                 <div><dt>{{ account()!.cancel_at_period_end ? i18n.text('cancelsOn') : i18n.text('currentPeriod') }}</dt><dd>{{ i18n.formatDate(account()!.cancels_at || account()!.current_period_ends_at) }}</dd></div>
               </dl>
-              @if (showPortalAction()) {
-                <div class="actions summary-actions"><button type="button" class="button secondary" [disabled]="submitting()" (click)="manageSubscription()"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ manageSubscriptionLabel() }}</button></div>
-              }
-              @if (businessCapacityPlan(); as plan) {
-                <app-billing-capacity [tenantId]="tenantId()" [stripeSubscription]="hasStripeSubscription()"
-                  [canActivateTestSubscription]="!!account()?.can_activate_test_subscription" [activating]="submitting()"
-                  (changed)="reloadCapacityAccount()" (activate)="activateTestSubscription(plan)" />
-              }
-              @if (hasStripeSubscription()) {
-                <app-billing-payments [tenantId]="tenantId()" [revision]="billingRevision()" />
-              }
-              @if (closureState()?.organization_root && closureState()?.can_manage) {
-                <app-billing-branches [tenantId]="tenantId()" [price]="branchPrice()"
-                  [canCreate]="!!closureState()?.can_request_branch" (priceChanged)="reloadBranchPrice()" />
-              }
             </article>
+            @if (businessCapacityPlan() || hasStripeSubscription() || (closureState()?.organization_root && closureState()?.can_manage)) {
+              <div class="billing-panels" [class.billing-panels-split]="businessCapacityPlan() && (hasStripeSubscription() || (closureState()?.organization_root && closureState()?.can_manage))">
+                @if (businessCapacityPlan(); as plan) {
+                  <app-billing-capacity class="card capacity-panel" [tenantId]="tenantId()" [stripeSubscription]="hasStripeSubscription()"
+                    [canActivateTestSubscription]="!!account()?.can_activate_test_subscription" [activating]="submitting()"
+                    (changed)="reloadCapacityAccount()" (activate)="activateTestSubscription(plan)" />
+                }
+                @if (hasStripeSubscription() || (closureState()?.organization_root && closureState()?.can_manage)) {
+                  <div class="billing-tools">
+                    @if (hasStripeSubscription()) {
+                      <app-billing-payments class="card billing-tool" [tenantId]="tenantId()" [revision]="billingRevision()" />
+                    }
+                    @if (closureState()?.organization_root && closureState()?.can_manage) {
+                      <app-billing-branches class="card billing-tool" [tenantId]="tenantId()" [price]="branchPrice()"
+                        [canCreate]="!!closureState()?.can_request_branch" (priceChanged)="reloadBranchPrice()" />
+                    }
+                  </div>
+                }
+              </div>
+            }
             @if ((canSubscribe() || showPortalAction()) && closureState()?.organization_root !== false) {
               <details class="card billing-plans" [open]="revealPlans() || !hasActivePlan()">
               <summary><span>{{ hasActivePlan() ? i18n.text('changePlan') : sectionLabel('plans') }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
@@ -161,7 +173,8 @@ interface BusinessUpgradeReview {
     .status { align-self: flex-start; background: #eef2f7; color: #334155; padding: .4rem .7rem; border-radius: 999px; font-size: .82rem; font-weight: 750; }
     .status[data-status="active"], .status[data-status="complimentary"] { background: #e4f4ed; color: #17604b; }
     .status[data-status="past_due"], .status[data-status="pending"] { background: #fff2de; color: #7a4515; }
-    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 1.2rem 0 0; padding-top: 1rem; border-top: 1px solid #e6ecf3; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 1.2rem 0 0; }
+    .metrics > div { min-width: 0; padding: .8rem; border-radius: 10px; background: #f4f7fb; }
     .metrics dt { color: #52647a; font-size: .85rem; }
     .metrics dd { margin: .3rem 0 0; font-weight: 750; }
     .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; }
@@ -177,7 +190,15 @@ interface BusinessUpgradeReview {
     .billing-interval button[aria-pressed="true"] { color: #86172a; border-color: #eddcde; background: #fff; }
     .actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: .65rem; }
     .actions:not(:empty) { margin-top: 1rem; }
-    .summary-actions { justify-content: flex-start; }
+    .summary-controls { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap; }
+    .summary-controls .status { align-self: center; }
+    .summary-controls i { margin-inline-start: .25rem; }
+    .billing-panels, .billing-tools { display: grid; align-items: start; gap: 1rem; min-width: 0; }
+    .billing-panels-split { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+    .billing-tool, .capacity-panel { display: block; min-width: 0; }
+    .capacity-panel { padding: clamp(1rem, 2.2vw, 1.5rem); }
+    .billing-tool { padding: .85rem 1rem; }
+    @media (max-width: 1040px) { .billing-panels-split { grid-template-columns: minmax(0, 1fr); } }
     .checkout-qr { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding: 1rem; border: 1px solid #dde5ee; border-radius: 12px; }
     .checkout-qr img { width: min(150px, 100%); }
     .business-card { padding: 1rem; margin-top: 1rem; border: 1px solid #ebd9dc; border-radius: 12px; background: #fffafa; }
@@ -197,6 +218,8 @@ interface BusinessUpgradeReview {
       .billing-container { padding-top: 1rem; }
       .plans, .plans.two-options, .business-registration-form { grid-template-columns: minmax(0, 1fr); }
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metrics > div:last-child { grid-column: 1 / -1; }
+      .summary-controls { justify-content: flex-start; }
       .checkout-qr { flex-direction: column; align-items: flex-start; }
     }
   `],

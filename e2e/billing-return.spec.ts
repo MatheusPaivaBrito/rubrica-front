@@ -166,7 +166,12 @@ test('admin cota somente documentos antes de confirmar e vê o preço da filial'
   const { purchases, quotes } = await mockBilling(page, true, true);
   await page.goto('/plan?tenant=branch-id');
 
-  await expect(page.getByText('Subtotal da assinatura')).toBeVisible();
+  const summary = page.locator('.billing-summary');
+  const extras = page.locator('.capacity-panel');
+  await expect(summary.getByRole('button', { name: 'Gerenciar ou cancelar assinatura' })).toBeVisible();
+  await expect(extras.getByText('Subtotal da assinatura')).toBeVisible();
+  await expect(page.locator('app-billing-payments.billing-tool').getByText('Histórico de faturas')).toBeVisible();
+  await expect.poll(() => page.locator('.billing-container').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await page.getByText('Adicionar capacidade', { exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: 'Assentos extras' })).toHaveValue('1');
   await expect(page.getByRole('spinbutton', { name: 'Documentos extras' })).toHaveValue('20');

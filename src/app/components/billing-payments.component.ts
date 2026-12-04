@@ -26,7 +26,7 @@ const COPY = {
   standalone: true,
   template: `
     <details (toggle)="onToggle($event)">
-      <summary>{{ copy().title }}</summary>
+      <summary><span><i class="bi bi-receipt" aria-hidden="true"></i> {{ copy().title }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
       @if (unavailable()) {
         <p role="status">{{ copy().unavailable }}</p>
       } @else if (payments(); as history) {
@@ -47,7 +47,11 @@ const COPY = {
   `,
   styles: [`
     details { margin-top: .7rem; }
-    summary { cursor: pointer; font-weight: 650; }
+    :host(.billing-tool) details { margin-top: 0; }
+    summary { display: flex; justify-content: space-between; align-items: center; gap: .65rem; cursor: pointer; font-weight: 700; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary span i { margin-inline-end: .25rem; }
+    details[open] > summary > i { transform: rotate(180deg); }
     ul { list-style: none; margin: .6rem 0 0; padding: 0; }
     li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; padding: .45rem 0; border-bottom: 1px solid #e6ecf3; }
   `],

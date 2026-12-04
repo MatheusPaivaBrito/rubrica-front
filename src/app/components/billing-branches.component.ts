@@ -49,7 +49,7 @@ const BILLING_COPY = {
     <section id="billing-branches">
       @if (canCreate()) {
         <details>
-          <summary>{{ copy().create }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+          <summary><span><i class="bi bi-building-add" aria-hidden="true"></i> {{ copy().create }}</span> <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
           @if (priceLabel(); as amount) {
             <p>{{ billingCopy().price }} <strong>{{ amount }} {{ copy().month }} {{ billingCopy().perBranch }}</strong></p>
           } @else {
@@ -110,8 +110,13 @@ const BILLING_COPY = {
     details { border: 1px solid #e6ecf3; border-radius: .65rem; padding: .8rem; }
     summary { display: flex; justify-content: space-between; cursor: pointer; list-style: none; font-weight: 700; }
     summary::-webkit-details-marker { display: none; }
-    details[open] summary i { transform: rotate(180deg); }
+    :host(.billing-tool) section { margin: 0; padding: 0; border: 0; }
+    :host(.billing-tool) section > details { border: 0; padding: 0; }
+    summary span i { margin-inline-end: .25rem; }
+    details[open] > summary > i { transform: rotate(180deg); }
     .branch-form { margin-top: .8rem; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
+    :host(.billing-tool) .branch-form { grid-template-columns: minmax(0, 1fr); }
+    :host(.billing-tool) .branch-form button { justify-self: start; }
     h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
     ul { list-style: none; margin: 0; padding: 0; }
     li { padding: .55rem 0; border-bottom: 1px solid #e6ecf3; }

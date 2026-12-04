@@ -84,7 +84,7 @@ const COPY = {
     <section class="capacity" [attr.aria-labelledby]="'capacity-title-' + tenantId()">
       <h3 [id]="'capacity-title-' + tenantId()">{{ copy().title }}</h3>
       @if (summary(); as current) {
-        <dl class="breakdown">
+        <dl class="breakdown current-breakdown">
           @for (line of current.lines; track line.kind) {
             <div><dt>{{ copy()[line.kind] }} <span>{{ line.quantity }} × {{ money(line.unit_amount_minor, current.currency) }}</span></dt>
             <dd>{{ money(line.quantity * line.unit_amount_minor, current.currency) }}</dd></div>
@@ -97,11 +97,18 @@ const COPY = {
         }
         @if (current.billing_interval === 'year') { <p class="muted">{{ copy().annual }}</p> }
         @if (current.scheduled_reduction_at) {
-          <p role="status">{{ reductionCopy().scheduled }} <strong>{{ date(current.scheduled_reduction_at) }}</strong>.
-            {{ copy().seat }} −{{ current.scheduled_seat_reduction }} · {{ copy().document }} −{{ current.scheduled_document_reduction }}</p>
-          @if (current.can_reduce) {
-            <button type="button" class="button secondary" [disabled]="busy()" (click)="previewCancelReduction()">{{ reductionCopy().undo }}</button>
-          }
+          <div class="scheduled-change">
+            <div role="status">
+              <strong>{{ reductionCopy().scheduled }} {{ date(current.scheduled_reduction_at) }}</strong>
+              <ul>
+                @if (current.scheduled_seat_reduction) { <li>{{ copy().seat }} −{{ current.scheduled_seat_reduction }}</li> }
+                @if (current.scheduled_document_reduction) { <li>{{ copy().document }} −{{ current.scheduled_document_reduction }}</li> }
+              </ul>
+            </div>
+            @if (current.can_reduce) {
+              <button type="button" class="button secondary" [disabled]="busy()" (click)="previewCancelReduction()">{{ reductionCopy().undo }}</button>
+            }
+          </div>
         }
         @if (current.can_purchase || current.can_reduce) {
           <details [open]="opened()" (toggle)="opened.set($any($event.target).open)">
@@ -188,21 +195,31 @@ const COPY = {
     </section>
   `,
   styles: [`
-    .capacity { margin-top: 1rem; border-top: 1px solid #e6ecf3; padding-top: .85rem; }
+    :host { display: block; container-type: inline-size; }
+    :host(:not(.capacity-panel)) .capacity { margin-top: 1rem; border-top: 1px solid #e6ecf3; padding-top: .85rem; }
+    :host(.capacity-panel) .capacity h3 { font-size: 1.15rem; margin-bottom: 1rem; }
+    .scheduled-change { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; margin-top: .8rem; padding: .8rem; border-radius: .65rem; background: #fff5e5; color: #633c18; }
+    .scheduled-change ul { display: flex; flex-wrap: wrap; gap: .35rem 1rem; list-style: none; padding: 0; margin: .3rem 0 0; font-size: .9rem; }
+    .scheduled-change ul:empty { display: none; }
     .capacity h3 { font-size: 1rem; margin: 0 0 .5rem; letter-spacing: 0; }
     .capacity p { margin: .5rem 0 .75rem; }
     .breakdown { margin: 0; display: grid; gap: .4rem; }
     .breakdown div { display: flex; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
     .breakdown dd { margin: 0; text-align: right; white-space: nowrap; }
     .breakdown dt span { margin-left: .3rem; font-size: .85rem; color: #52647a; }
-    .subtotal { border-top: 1px solid #e6ecf3; margin-top: .25rem; padding: .65rem 0 .25rem; font-weight: 750; }
+    .subtotal { border-top: 1px solid #e6ecf3; margin-top: .35rem; padding-top: .7rem; font-weight: 750; }
+    .current-breakdown > div:not(.subtotal) { padding-block: .3rem; }
+    .current-breakdown dt span { display: block; margin: .2rem 0 0; }
+    .current-breakdown dd { font-variant-numeric: tabular-nums; }
+    .current-breakdown .subtotal { border: 0; padding: .75rem; background: #f4f7fb; border-radius: .55rem; }
+    .subtotal dd { white-space: normal; font-variant-numeric: tabular-nums; }
     details { border: 1px solid #e6ecf3; border-radius: .65rem; margin-top: .65rem; padding: .8rem; }
     summary { display: flex; justify-content: space-between; cursor: pointer; list-style: none; font-weight: 700; }
     summary::-webkit-details-marker { display: none; }
     details[open] summary i { transform: rotate(180deg); }
     .capacity-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
     .capacity-actions [aria-pressed=true] { border-color: currentColor; }
-    .quantities { margin-top: .8rem; display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: .6rem; }
+    .quantities { margin-top: .8rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: .6rem; }
     .preview { background: #f4f7fb; padding: .8rem; border-radius: .6rem; margin-top: .75rem; }
     .quote-group + .quote-group { margin-top: .8rem; }
     .quote-group h4 { display: flex; align-items: center; gap: .65rem; margin: 0 0 .4rem; font-size: .86rem; font-weight: 750; }
@@ -212,7 +229,8 @@ const COPY = {
     .quote-group dd { max-width: 60%; white-space: normal; }
     .quote-total { border-top: 1px solid #bccbdc; margin-top: .8rem; padding-top: .65rem; font-size: 1.05rem; font-weight: 800; }
     .confirm { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; margin-top: .65rem; }
-    @media (max-width: 620px) { .quantities { grid-template-columns: 1fr 1fr; } .quantities button { grid-column: 1 / -1; justify-self: end; } }
+    @container (max-width: 480px) { .quantities { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quantities button { grid-column: 1 / -1; justify-self: end; } }
+    @container (max-width: 280px) { .quantities { grid-template-columns: minmax(0, 1fr); } .quantities button { justify-self: stretch; } }
   `],
 })
 export class BillingCapacityComponent {
