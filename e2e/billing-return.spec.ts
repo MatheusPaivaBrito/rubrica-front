@@ -261,9 +261,12 @@ test('permite trocar o cartão e pagar a mesma fatura pendente', async ({ page, 
   await expect(payment.getByRole('alert')).toHaveText('Não foi possível cobrar os adicionais');
   await expect(payment.getByText(/Os extras continuam pendentes/)).toBeVisible();
   const returnUrl = page.url();
-  await page.getByRole('region', { name: 'Pagamento dos adicionais' }).getByRole('button', { name: 'Atualizar cartão' }).click();
-  await expect(page).toHaveURL('https://billing.stripe.com/fixture-update-card');
-  await page.goto(returnUrl);
+  const portalTab = context.waitForEvent('page');
+  await payment.getByRole('button', { name: 'Atualizar cartão' }).click();
+  const cardPortal = await portalTab;
+  await expect(cardPortal).toHaveURL('https://billing.stripe.com/fixture-update-card');
+  await cardPortal.close();
+  await expect(page).toHaveURL(returnUrl);
   await expect(payment.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: 'Tentar pagar a fatura' }).click();
   await expect(page.getByRole('button', { name: 'Tentar pagar a fatura' })).toHaveCount(0);
@@ -274,6 +277,22 @@ test('permite trocar o cartão e pagar a mesma fatura pendente', async ({ page, 
     '/billing/tenants/branch-id/capacity/confirm',
     '/billing/tenants/branch-id/capacity/retry-payment',
   ]);
+});
+
+test('oferece link para trocar o cartão quando o navegador bloqueia a abertura da aba', async ({ page }) => {
+  await mockBilling(page, true, true, { invoice: "failed" });
+  await page.goto('/plan?tenant=branch-id');
+  await page.getByText('Gerenciar adicionais', { exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
+  await page.getByRole('button', { name: 'Ver cotação' }).click();
+  await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
+  const currentUrl = page.url();
+  await page.evaluate(() => { window.open = () => null; });
+  await page.getByRole('button', { name: 'Atualizar cartão' }).click();
+  const fallback = page.getByRole('link', { name: 'Atualizar cartão' });
+  await expect(fallback).toHaveAttribute('href', 'https://billing.stripe.com/fixture-update-card');
+  await expect(fallback).toHaveAttribute('target', '_blank');
+  await expect(page).toHaveURL(currentUrl);
 });
 
 test('workspace de seed mostra os adicionais e permite contratar o mesmo plano mensal no Stripe', async ({ page }) => {

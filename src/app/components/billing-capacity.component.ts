@@ -108,7 +108,16 @@ const COPY = {
               {{ !current.pending_payment ? copy().restart : cardDeclined() || paymentFailed() ? copy().recovery : copy().waiting }}
             </p>
             <div class="payment-primary">
-              <button type="button" class="button" [disabled]="busy()" (click)="updateCard()">{{ copy().updateCard }}</button>
+              @if (cardPortalUrl(); as url) {
+                <a class="button card-portal-link" [href]="url" target="_blank" rel="noopener noreferrer"
+                  (click)="awaitingInvoiceReturn = true">
+                  {{ copy().updateCard }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </a>
+              } @else {
+                <button type="button" class="button" [disabled]="busy()" (click)="updateCard()">
+                  {{ copy().updateCard }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </button>
+              }
               @if (current.pending_payment) {
                 <button type="button" class="button secondary" [disabled]="busy()" (click)="retryPayment()">{{ copy().retry }}</button>
               }
@@ -248,6 +257,7 @@ const COPY = {
     .payment-links { margin-top: .65rem; }
     .payment-links-separated { border-top: 1px solid #e6ecf3; padding-top: .6rem; margin-top: .9rem; }
     .payment-link { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem 0; background: transparent; border: 0; color: #294767; font: inherit; font-size: .875rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .card-portal-link { color: #fff; text-decoration: none; }
     .payment-link:hover { text-decoration: underline; }
     .payment-link:disabled { cursor: not-allowed; opacity: .55; }
     .breakdown { margin: 0; display: grid; gap: .4rem; }
@@ -293,6 +303,7 @@ export class BillingCapacityComponent {
   readonly i18n = inject(I18nService);
   readonly summary = signal<Capacity | null>(null);
   readonly cardDeclined = signal(false);
+  readonly cardPortalUrl = signal<string | null>(null);
   private readonly failedAttempt = signal(false);
   readonly paymentFailed = computed(() => !!this.summary()?.pending_payment &&
     (this.failedAttempt() || !!this.summary()?.payment_failed));
@@ -319,6 +330,7 @@ export class BillingCapacityComponent {
       const workspaceVersion = ++this.workspaceVersion;
       this.summary.set(null);
       this.cardDeclined.set(false);
+      this.cardPortalUrl.set(null);
       this.failedAttempt.set(false);
       this.confirmedInvoiceUrl.set(null);
       this.awaitingInvoiceReturn = false;
@@ -456,13 +468,25 @@ export class BillingCapacityComponent {
     if (this.busy()) return;
     const id = this.tenantId();
     const version = this.workspaceVersion;
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
     this.busy.set(true);
     try {
       const portal = await firstValueFrom(this.api.post<{ portal_url: string }>(
         `/billing/tenants/${id}/subscription-management?update_card=true`, {},
       ));
-      if (this.isCurrentWorkspace(id, version)) window.location.assign(portal.portal_url);
+      if (!this.isCurrentWorkspace(id, version)) {
+        tab?.close();
+        return;
+      }
+      if (tab && !tab.closed) {
+        tab.location.replace(portal.portal_url);
+        this.awaitingInvoiceReturn = true;
+      } else {
+        this.cardPortalUrl.set(portal.portal_url);
+      }
     } catch (error) {
+      tab?.close();
       if (this.isCurrentWorkspace(id, version)) await this.feedback.error(error);
     } finally {
       this.busy.set(false);
