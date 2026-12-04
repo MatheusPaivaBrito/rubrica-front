@@ -12,14 +12,22 @@ import { Component, input, output, signal } from '@angular/core';
       <span class="dropzone-icon" aria-hidden="true">⇧</span>
       <ng-content />
     </button>
+    @if (hasFile() && removeLabel(); as action) {
+      <button type="button" class="button secondary dropzone-remove" [disabled]="disabled()"
+        (click)="fileRemoved.emit()">{{ action }}</button>
+    }
   `,
-  styles: [`:host { display: block; min-width: 0; }`],
+  styles: [`:host { display: block; min-width: 0; position: relative; }
+    :host:has(.dropzone-remove) .dropzone { padding-bottom: 3.5rem; }
+    .dropzone-remove { position: absolute; bottom: .7rem; right: .7rem; font-size: .85rem; }`],
 })
 export class FileDropzoneComponent {
   readonly label = input.required<string>();
   readonly accept = input.required<string>();
   readonly disabled = input(false);
   readonly hasFile = input(false);
+  readonly removeLabel = input<string | null>(null);
+  readonly fileRemoved = output<void>();
   readonly fileSelected = output<File>();
   readonly dragging = signal(false);
 

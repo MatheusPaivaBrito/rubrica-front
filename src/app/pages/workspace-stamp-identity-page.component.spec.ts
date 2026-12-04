@@ -1,30 +1,21 @@
 import { signal } from '@angular/core';
-import { of, Subject, throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkspaceStampIdentityPageComponent } from './workspace-stamp-identity-page.component';
 
 describe('workspace visual identity settings', () => {
-  it.each([true, false])('checks current logo editing access before opening the dropzone (%s)', async (allowed) => {
-    const response = new Subject<unknown>();
-    const get = vi.fn(() => response);
+  it.each([true, false])('removes the logo only with configuration permission (%s)', allowed => {
     const page = Object.assign(Object.create(WorkspaceStampIdentityPageComponent.prototype), {
-      tenant: signal({ id: 'branch' }),
-      identity: signal({ revision: 'before', can_edit: true }),
-      draft: signal({}),
+      identity: signal({ can_configure: allowed }),
+      draft: signal({ show_logo: true, logo_png_data_url: 'fixture' }),
       busy: signal(false),
-      logoUploadOpen: signal(false),
-      logoFilename: signal(''),
-      api: { get },
+      logoFilename: signal('logo.png'),
     }) as WorkspaceStampIdentityPageComponent;
 
-    const opening = page.openLogoUpload();
-    expect(get).toHaveBeenCalledWith('/tenants/branch/stamp-identity');
-    expect(page.logoUploadOpen()).toBe(false);
-    response.next({ revision: 'current', can_edit: allowed });
-    await opening;
-    expect(page.logoUploadOpen()).toBe(allowed);
-    expect(page.identity()?.can_edit).toBe(allowed);
+    page.removeLogo();
+    expect(page.draft().show_logo).toBe(!allowed);
+    expect(page.draft().logo_png_data_url).toBe(allowed ? null : 'fixture');
   });
 
   it.each([true, false])('sends the allowed configuration for can_configure=%s', async (canConfigure) => {
@@ -42,7 +33,6 @@ describe('workspace visual identity settings', () => {
       identity: signal(original),
       draft: signal(draft),
       busy: signal(false),
-      logoUploadOpen: signal(true),
       logoFilename: signal(''),
       i18n: { locale: () => 'pt-BR' },
       api: { put },
@@ -77,7 +67,6 @@ describe('workspace visual identity settings', () => {
       identity: signal(original),
       draft: signal({ show_logo: true, logo_png_data_url: logo }),
       busy: signal(false),
-      logoUploadOpen: signal(true),
       logoFilename: signal('pending.png'),
       api: { put },
       feedback: { error, success },
@@ -105,7 +94,6 @@ describe('workspace visual identity settings', () => {
       identity: signal({ revision: 'current', can_edit: true, can_configure: false }),
       draft: signal({ show_logo: false, logo_png_data_url: null }),
       busy: signal(false),
-      logoUploadOpen: signal(true),
       logoFilename: signal(''),
       i18n: { locale: () => 'pt-BR' },
       api: { put },
@@ -140,7 +128,6 @@ describe('workspace visual identity settings', () => {
       identity: signal(previous),
       draft: signal({ show_logo: true, logo_png_data_url: 'data:image/png;base64,pending' }),
       busy: signal(false),
-      logoUploadOpen: signal(true),
       logoFilename: signal('pending.png'),
       i18n: { locale: () => 'pt-BR' },
       api: { delete: remove, get },

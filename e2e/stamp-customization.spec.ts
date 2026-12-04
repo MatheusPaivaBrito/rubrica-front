@@ -173,8 +173,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await expect(preview).toHaveClass(/identity-stamp-minimal/);
   await expect(preview.locator('.identity-stamp-organization')).toHaveCount(0);
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-  await expect(page.getByLabel('Logo PNG')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Alterar logo' }).click();
+  await expect(page.getByRole('button', { name: 'Alterar logo' })).toHaveCount(0);
   await expect(page.locator('.identity-logo-row .dropzone')).toBeVisible();
   await page.getByLabel('Logo PNG').setInputFiles({
     name: 'escolhida.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
@@ -182,6 +181,10 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const dropzone = page.locator('.identity-logo-row .dropzone');
   await expect(dropzone).toContainText('escolhida.png');
   await expect(dropzone.getByText(logoHint)).toBeVisible();
+  const remove = page.locator('app-file-dropzone').getByRole('button', { name: 'Remover logo' });
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(dropzone).toContainText('Arraste a logo PNG');
   const dataTransfer = await page.evaluateHandle(encoded => {
     const transfer = new DataTransfer();
     const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
