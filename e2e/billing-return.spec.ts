@@ -207,7 +207,7 @@ test('abre a fatura dos adicionais em outra aba e mantém o painel do Rúbrica',
   await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
   const rubricaUrl = page.url();
   const invoiceTab = context.waitForEvent('page');
-  await page.getByRole('link', { name: 'Abrir fatura no Stripe' }).click();
+  await page.locator('.capacity-header').getByRole('link', { name: 'Abrir fatura no Stripe' }).click();
   const invoice = await invoiceTab;
   await expect(invoice).toHaveURL('https://invoice.stripe.com/fixture-capacity');
   await invoice.close();

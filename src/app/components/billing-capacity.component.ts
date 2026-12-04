@@ -83,7 +83,15 @@ const COPY = {
   host: { '(window:focus)': 'onWindowFocus()' },
   template: `
     <section class="capacity" [attr.aria-labelledby]="'capacity-title-' + tenantId()">
-      <h3 [id]="'capacity-title-' + tenantId()">{{ copy().title }}</h3>
+      <div class="capacity-header">
+        <h3 [id]="'capacity-title-' + tenantId()">{{ copy().title }}</h3>
+        @if (!summary()?.pending_payment && invoiceLink(); as url) {
+          <a class="invoice-link" [href]="url" target="_blank" rel="noopener noreferrer"
+            [title]="copy().returnHelp" (click)="awaitingInvoiceReturn = true">
+            {{ copy().payInvoice }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+          </a>
+        }
+      </div>
       @if (summary(); as current) {
         <dl class="breakdown current-breakdown">
           @for (line of current.lines; track line.kind) {
@@ -92,17 +100,18 @@ const COPY = {
           }
           <div class="subtotal"><dt>{{ copy().total }}</dt><dd>{{ money(current.recurring_subtotal_minor, current.currency) }} {{ current.billing_interval === 'month' ? copy().month : copy().year }}</dd></div>
         </dl>
-        @if (current.pending_payment || invoiceLink()) {
+        @if (current.pending_payment) {
           <div class="invoice-actions">
-            @if (current.pending_payment) { <p role="status">{{ copy().pending }}</p> }
-            @if (invoiceLink(); as url) {
-              <p class="muted">{{ copy().returnHelp }}</p>
-              <a class="button secondary" [href]="url" target="_blank" rel="noopener noreferrer"
-                (click)="awaitingInvoiceReturn = true">{{ copy().payInvoice }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
-            }
-            @if (current.pending_payment) {
+            <p role="status">{{ copy().pending }}</p>
+            <div class="invoice-buttons">
+              @if (invoiceLink(); as url) {
+                <a class="button secondary invoice-link" [href]="url" target="_blank" rel="noopener noreferrer"
+                  [title]="copy().returnHelp" (click)="awaitingInvoiceReturn = true">
+                  {{ copy().payInvoice }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </a>
+              }
               <button type="button" class="button secondary" [disabled]="busy()" (click)="refreshPayment()">{{ copy().refreshPayment }}</button>
-            }
+            </div>
           </div>
         }
         @if (current.billing_interval === 'year') { <p class="muted">{{ copy().annual }}</p> }
@@ -196,14 +205,19 @@ const COPY = {
   styles: [`
     :host { display: block; container-type: inline-size; }
     :host(:not(.capacity-panel)) .capacity { margin-top: 1rem; border-top: 1px solid #e6ecf3; padding-top: .85rem; }
-    :host(.capacity-panel) .capacity h3 { font-size: 1.15rem; margin-bottom: 1rem; }
+    :host(.capacity-panel) .capacity h3 { font-size: 1.15rem; }
     .scheduled-change { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; margin-top: .8rem; padding: .8rem; border-radius: .65rem; background: #fff5e5; color: #633c18; }
     .scheduled-change ul { display: flex; flex-wrap: wrap; gap: .35rem 1rem; list-style: none; padding: 0; margin: .3rem 0 0; font-size: .9rem; }
     .scheduled-change ul:empty { display: none; }
-    .capacity h3 { font-size: 1rem; margin: 0 0 .5rem; letter-spacing: 0; }
+    .capacity-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; margin-bottom: .75rem; }
+    .capacity h3 { font-size: 1rem; margin: 0; letter-spacing: 0; }
+    .invoice-link { display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
+    .capacity-header .invoice-link { color: #294767; font-weight: 700; font-size: .875rem; padding-block: .35rem; }
+    .capacity-header .invoice-link:hover { text-decoration: underline; }
     .capacity p { margin: .5rem 0 .75rem; }
-    .invoice-actions { margin-top: .75rem; display: flex; flex-wrap: wrap; gap: .5rem; }
-    .invoice-actions p { flex-basis: 100%; margin: 0; }
+    .invoice-actions { margin-top: .75rem; padding: .75rem; border: 1px solid #f0dfc8; border-radius: .65rem; background: #fff8ed; }
+    .invoice-actions p { margin: 0 0 .55rem; }
+    .invoice-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
     .breakdown { margin: 0; display: grid; gap: .4rem; }
     .breakdown div { display: flex; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
     .breakdown dd { margin: 0; text-align: right; white-space: nowrap; }
