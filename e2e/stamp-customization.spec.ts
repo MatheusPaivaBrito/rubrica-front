@@ -33,6 +33,8 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const signer = { id: 'signer-1', name: 'Maria', email: 'maria@example.com', status: 'pending', signed_at: null, participant_role: 'company_representative', signature_mode: 'evidence' };
   let savedDefault: unknown;
   let allowPlacement = true;
+  let signerRemoved = false;
+  let selfSigner: typeof signer | undefined;
   let canEditIdentity = true;
   let savedConfiguration: { placements: Array<{ page: number; signer_id: string }>; customization: null; signer_customizations?: Record<string, { require_drawn_signature: boolean }> } | undefined;
 
@@ -47,12 +49,26 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
     if (path === '/documents') return json([{ id: 'doc-1', title: 'Contrato empresarial', original_filename: 'contrato.pdf', version: 1, status: 'ready', created_at: request.created_at, created_by: request.created_by, sha256: 'a'.repeat(64), size_bytes: pdf.length, signature_request_count: 1, completed_signature_count: 0 }]);
     if (path === '/signature-requests' && route.request().method() === 'GET') return json([request]);
     if (path === '/signature-requests/request-1') return json(request);
-    if (path === '/signature-requests/request-1/signers') return json([signer]);
+    if (path === '/signature-requests/request-1/signers') {
+      if (route.request().method() === 'POST') {
+        const candidate = route.request().postDataJSON();
+        selfSigner = { ...signer, id: 'signer-self', name: candidate.name, email: candidate.email, participant_role: candidate.participant_role, signature_mode: 'evidence' };
+        return json({ ...selfSigner, identity_document_type: 'BR_CPF' });
+      }
+      return json(selfSigner ? [selfSigner] : signerRemoved ? [] : [signer]);
+    }
+    if (path === '/signature-requests/request-1/signers/signer-1' && route.request().method() === 'DELETE') {
+      signerRemoved = true;
+      return json({ ...request, signer_count: 0 });
+    }
     if (path === '/signature-requests/request-1/signers/signer-1/signature-mode' && route.request().method() === 'PUT') {
       signer.signature_mode = route.request().postDataJSON().signature_mode;
       return json(signer);
     }
-    if (path === '/signature-requests/request-1/representatives') return json([]);
+    if (path === '/signature-requests/request-1/representatives') return json([
+      { member_id: 'admin-1', tenant_id: 'tenant-1', email: 'admin@example.com', name: 'Nome da conta', can_sign_personally: true },
+      ...(signerRemoved ? [{ member_id: 'member-1', tenant_id: 'tenant-1', email: signer.email, name: signer.name, can_sign_personally: true }] : []),
+    ]);
     if (path === '/signature-requests/request-1/stamp-capabilities') return json({ placement: allowPlacement, branding: true, manage_branding: true, self_personal_signer: true, signature_modes: ['evidence', 'serpro_timestamp', 'serproid'] });
     if (path === '/tenants/tenant-1/signer-contacts') return json([]);
     if (path === '/billing/tenants/tenant-1/account') return json({ tenant_id: 'tenant-1', status: 'active', current_product_code: 'rubrica_intermediate', signatures_used: 0, free_signatures_limit: 5, signatures_remaining: 80, custom_stamp_placement: true, custom_stamp_branding: true, email_invitations_enabled: true });
@@ -84,10 +100,14 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const mobileSummary = page.locator('.request-mobile-summary:visible');
   if (await mobileSummary.count()) await mobileSummary.click();
   await page.getByRole('button', { name: /detalhes/i }).click();
-  for (const section of ['Eu mesmo', 'Pessoa física', 'Nova pessoa física', 'Representantes do workspace']) {
+  for (const section of ['Pessoa física', 'Nova pessoa física', 'Representantes do workspace']) {
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
   }
   await expect(page.getByRole('searchbox', { name: 'Nome ou e-mail' })).toHaveCount(2);
+  for (const section of ['Pessoa física', 'Representantes do workspace']) {
+    const picker = page.locator('.signer-entry').filter({ has: page.getByRole('heading', { name: section, exact: true }) });
+    await expect(picker.getByRole('button', { name: /Eu mesmo/ })).toBeVisible();
+  }
   await expect(page.getByRole('checkbox', { name: /represente um workspace/ })).toHaveCount(0);
   const language = page.locator('.signer-language-picker');
   await language.locator('summary').click();
@@ -138,6 +158,19 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const actionBox = await page.locator('.signer-actions').boundingBox();
   const fullSelectBox = await mode.locator('summary').boundingBox();
   expect(fullSelectBox?.width).toBeCloseTo(actionBox!.width, 0);
+
+  await page.getByRole('button', { name: 'Remover signatário', exact: true }).click();
+  await expect(page.locator('.signer-row')).toHaveCount(0);
+  for (const section of ['Pessoa física', 'Representantes do workspace']) {
+    const picker = page.locator('.signer-entry').filter({ has: page.getByRole('heading', { name: section, exact: true }) });
+    await expect(picker.getByRole('button', { name: /Maria/ })).toBeVisible();
+  }
+
+  const personalPicker = page.locator('.signer-entry').filter({ has: page.getByRole('heading', { name: 'Pessoa física', exact: true }) });
+  await personalPicker.getByRole('button', { name: /Eu mesmo/ }).click();
+  await expect(page.locator('.signer-row')).toContainText('Nome da conta');
+  expect(selfSigner).toMatchObject({ email: 'admin@example.com', participant_role: 'personal_signer' });
+  await expect(personalPicker.getByRole('button', { name: /Eu mesmo/ })).toHaveCount(0);
 
   await page.goto('/t/empresa/a/empresa/identity');
   await expect(page.getByRole('heading', { name: 'Identidade visual' })).toBeVisible();

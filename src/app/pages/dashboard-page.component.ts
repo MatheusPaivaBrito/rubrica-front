@@ -936,8 +936,8 @@ interface SignerRepresentative {
                                   <app-rubrica-select
                                     ariaLabel="Modalidade de assinatura"
                                     [value]="signer.signature_mode || 'serpro_timestamp'"
-                                    [options]="stampSignatureModeOptions(signer.signature_mode)"
-                                    [disabled]="stampSignatureModeOptions(signer.signature_mode).length <= 1"
+                                    [options]="stampSignatureModeOptions(signer.signature_mode, signer)"
+                                    [disabled]="stampSignatureModeOptions(signer.signature_mode, signer).length <= 1 && signer.signature_mode === stampSignatureModeOptions(signer.signature_mode, signer)[0]?.value"
                                     (valueChange)="changeSignerSignatureMode(signer, $event)"
                                   />
                                   @if (customStampPlacementEnabled()) {
@@ -946,6 +946,9 @@ interface SignerRepresentative {
                                     </button>
                                   }
                                 </div>
+                                <button type="button" class="button secondary" [disabled]="submitting()" (click)="removeDraftSigner(signer)">
+                                  <i class="bi bi-person-dash" aria-hidden="true"></i> {{ removeSignerLabel() }}
+                                </button>
                               }
                               @if (signer.signed_at) {
                                 <small>{{
@@ -982,12 +985,12 @@ interface SignerRepresentative {
                               [value]="signerLocale" (valueChange)="signerLocale = $event" />
                           </div>
                         }
-                        @if (stampCapabilities()?.self_personal_signer) {
+                        @if (selectedTenant()?.kind !== 'business' && stampCapabilities()?.self_personal_signer) {
                           <section class="signer-entry">
                             <h4><i class="bi bi-person-check" aria-hidden="true"></i>{{ myselfLabel() }}</h4>
                             <button type="button" class="button secondary"
                               [disabled]="submitting() || selfAlreadyAdded()" (click)="addSigner(true)">
-                              {{ selfAlreadyAdded() ? selfAlreadyAddedLabel() : (selectedTenant()?.kind === 'business' ? companyRepresentativeLabel() : i18n.text('add')) }}
+                              {{ selfAlreadyAdded() ? selfAlreadyAddedLabel() : i18n.text('add') }}
                             </button>
                           </section>
                         }
@@ -1000,7 +1003,7 @@ interface SignerRepresentative {
                           <div class="signer-picker-options">
                               @for (contact of filteredContacts(); track contact.email) {
                                 <button type="button" [disabled]="submitting()" (click)="addSigner(false, contact, isWorkspacePersonalSigner(contact.email))">
-                                  <strong>{{ contact.name }}</strong>
+                                  <strong>{{ signerContactLabel(contact) }}</strong>
                                   <span>{{ contact.email }}</span><i class="bi bi-plus-lg" aria-hidden="true"></i>
                                 </button>
                               } @empty {
@@ -1805,7 +1808,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       else people.delete(email);
     }
     return [...people.values()].filter(contact =>
-      !alreadyAdded.has(contact.email.toLowerCase()) && this.matchesSignerSearch(contact.name, contact.email),
+      !alreadyAdded.has(contact.email.toLowerCase()) && this.matchesSignerSearch(`${this.signerContactLabel(contact)} ${contact.name}`, contact.email),
     );
   }
   qrCodeFilename(): string {
@@ -1885,6 +1888,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       es: 'Representante de la empresa',
       'ja-JP': '会社代表者',
     });
+  }
+  signerContactLabel(contact: SignerContact): string {
+    return contact.email.toLowerCase() === this.auth.context()?.subject.toLowerCase() ? this.myselfLabel() : contact.name;
   }
   signerRepresentativeLabel(representative: SignerRepresentative): string {
     if (representative.email.toLowerCase() !== this.auth.context()?.subject.toLowerCase()) return representative.name;
@@ -2340,6 +2346,26 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       ? 'A rodada expirada e suas assinaturas permanecerão imutáveis. Uma nova rodada em rascunho será criada.'
       : 'The expired round and its signatures remain immutable. A new draft round will be created.';
   }
+  removeSignerLabel(): string {
+    return this.localized({ 'pt-BR': 'Remover signatário', en: 'Remove signer', es: 'Quitar firmante', 'ja-JP': '署名者を削除' });
+  }
+
+  async removeDraftSigner(signer: Signer): Promise<void> {
+    const request = this.selectedRequest();
+    if (!request || !this.canEditDraft() || this.submitting()) return;
+    const run = this.requestDetailsRun;
+    await this.run(async () => {
+      const updated = await firstValueFrom(
+        this.api.delete<SignatureRequest>(this.workspacePath(`/signature-requests/${request.id}/signers/${signer.id}`)),
+      );
+      this.requests.update(items => items.map(item => item.id === updated.id ? updated : item));
+      if (!this.isCurrentRequestDetails(request.id, run)) return;
+      this.selectedRequest.set(updated);
+      this.signers.update(items => items.filter(item => item.id !== signer.id));
+      await this.loadSignerRepresentatives(request.id);
+    });
+  }
+
   async addSigner(self = false, person?: SignerContact | SignerRepresentative, personal = false): Promise<void> {
     const request = this.selectedRequest();
     const candidate = person ?? { name: this.signerName, email: this.signerEmail };
@@ -2674,7 +2700,10 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   stampSignerMode(): SignatureMode {
     return this.stampSignerModes[this.stampSignerId] || 'serpro_timestamp';
   }
-  stampSignatureModeOptions(current?: SignatureMode): RubricaSelectOption[] {
+  stampSignatureModeOptions(current?: SignatureMode, signer?: Signer): RubricaSelectOption[] {
+    if (signer?.participant_role === 'personal_signer' && this.selectedTenant()?.kind === 'business') {
+      return [{ value: 'evidence', label: this.signatureModeLabel('evidence') }];
+    }
     const available = this.stampCapabilities()?.signature_modes
       ?? [];
     const modes: SignatureMode[] = ['evidence', 'serpro_timestamp', 'serproid'];
@@ -2688,7 +2717,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     if (value !== 'serpro_timestamp' && value !== 'serproid' && value !== 'evidence') return;
     const request = this.selectedRequest();
     if (!request || !this.canEditDraft() || signer.signature_mode === value
-      || !this.stampSignatureModeOptions(signer.signature_mode).some(option => option.value === value && !option.disabled)) return;
+      || !this.stampSignatureModeOptions(signer.signature_mode, signer).some(option => option.value === value && !option.disabled)) return;
     try {
       const updated = await firstValueFrom(this.api.put<Signer>(this.workspacePath(`/signature-requests/${request.id}/signers/${signer.id}/signature-mode`), { signature_mode: value }));
       this.signers.update((items) => items.map((item) => item.id === updated.id ? { ...item, signature_mode: updated.signature_mode } : item));
