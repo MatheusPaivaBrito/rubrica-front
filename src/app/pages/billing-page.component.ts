@@ -12,6 +12,7 @@ import { I18nService } from '../core/i18n.service';
 import { BillingAccount, BillingCheckout, BillingPortal, TenantItem, TenantTeam } from '../core/models';
 import { BillingCapacityComponent } from '../components/billing-capacity.component';
 import { BillingBranchesComponent } from '../components/billing-branches.component';
+import { BillingPaymentsComponent } from '../components/billing-payments.component';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 
 interface BillingPlanPrice {
@@ -29,7 +30,7 @@ interface BusinessUpgradeReview {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, WorkspaceSidebarComponent, BillingCapacityComponent, BillingBranchesComponent],
+  imports: [FormsModule, WorkspaceSidebarComponent, BillingCapacityComponent, BillingBranchesComponent, BillingPaymentsComponent],
   template: `
     <main class="shell">
       <div class="workspace-layout">
@@ -65,8 +66,12 @@ interface BusinessUpgradeReview {
                   [canActivateTestSubscription]="!!account()?.can_activate_test_subscription" [activating]="submitting()"
                   (changed)="reloadCapacityAccount()" (activate)="activateTestSubscription(plan)" />
               }
-              @if (closureState()?.can_request_branch) {
-                <app-billing-branches [tenantId]="tenantId()" [price]="branchPrice()" />
+              @if (hasStripeSubscription()) {
+                <app-billing-payments [tenantId]="tenantId()" [revision]="billingRevision()" />
+              }
+              @if (closureState()?.organization_root && closureState()?.can_manage) {
+                <app-billing-branches [tenantId]="tenantId()" [price]="branchPrice()"
+                  [canCreate]="!!closureState()?.can_request_branch" (priceChanged)="reloadBranchPrice()" />
               }
             </article>
             @if ((canSubscribe() || showPortalAction()) && closureState()?.organization_root !== false) {
@@ -203,6 +208,7 @@ export class BillingPageComponent implements OnInit {
   readonly closureState = signal<TenantTeam | null>(null);
   readonly account = signal<BillingAccount | null>(null);
   readonly planPrices = signal<BillingPlanPrice[]>([]);
+  readonly billingRevision = signal(0);
   readonly loading = signal(true);
   readonly submitting = signal(false);
   readonly selectedPlan = signal<'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'>('rubrica_base');
@@ -385,12 +391,17 @@ export class BillingPageComponent implements OnInit {
   branchPrice(): BillingPlanPrice | undefined {
     return this.planPrices().find(price => price.product_code === 'rubrica_branch');
   }
+  reloadBranchPrice(): void {
+    this.planPrices.update(prices => prices.filter(price => price.product_code !== 'rubrica_branch'));
+    void this.loadPlanPrices(this.tenantId());
+  }
   async reloadCapacityAccount(): Promise<void> {
     const id = this.tenantId();
     try {
       const account = await firstValueFrom(this.api.get<BillingAccount>(`/billing/tenants/${id}/account`));
       if (id !== this.tenantId()) return;
       this.account.set(account);
+      this.billingRevision.update(value => value + 1);
       this.selectedPlan.set(this.availablePlans()[0] ?? 'rubrica_base');
       void this.loadPlanPrices(id);
     } catch (error) {
@@ -564,7 +575,7 @@ export class BillingPageComponent implements OnInit {
     if (id !== this.tenantId()) return;
     this.account.set(account);
     this.selectedPlan.set(this.availablePlans()[0] ?? 'rubrica_base');
-    if (this.availablePlans().length) void this.loadPlanPrices(id);
+    if (this.availablePlans().length || this.closureState()?.can_request_branch) void this.loadPlanPrices(id);
     if (this.selectedTenant()?.kind !== 'personal') return;
     const review = await firstValueFrom(this.api.get<BusinessUpgradeReview | null>(`/tenants/${id}/business-upgrade-review`));
     if (id === this.tenantId()) this.businessReview.set(review);

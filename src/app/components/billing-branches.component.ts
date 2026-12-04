@@ -1,17 +1,20 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../core/api.service';
 import { FeedbackService } from '../core/feedback.service';
 import { I18nService } from '../core/i18n.service';
-import { BillingCheckout } from '../core/models';
+import { BillingAccount, BillingCheckout } from '../core/models';
+import { BillingCapacityComponent } from './billing-capacity.component';
+import { BillingPaymentsComponent } from './billing-payments.component';
 
 interface Branch {
   id: string;
   legal_name: string;
   cnpj_masked: string;
   status: 'pending' | 'approved' | 'rejected';
+  business_tenant_id?: string | null;
   workspace_active?: boolean;
   workspace_closed?: boolean;
 }
@@ -19,45 +22,82 @@ interface Branch {
 const COPY = {
   'pt-BR': { branches: 'Filiais', create: 'Criar filial', legalName: 'Razão social', request: 'Enviar para análise',
     pay: 'Contratar no Stripe', pending: 'CNPJ em análise', approved: 'Aguardando contratação', rejected: 'Revise o CNPJ e envie de novo',
-    invoice: 'Cada filial tem cobrança mensal própria.', active: 'Ativa', closed: 'Encerrada', month: '/ mês', noPrice: 'Preço indisponível no momento.', unavailable: 'Filiais indisponíveis no momento.' },
+    invoice: 'Após a aprovação do CNPJ, a contratação fica disponível no Stripe. A primeira fatura da filial é emitida quando você confirma a assinatura.', active: 'Ativa', closed: 'Encerrada', month: '/ mês', noPrice: 'Preço indisponível no momento.', unavailable: 'Filiais indisponíveis no momento.' },
   en: { branches: 'Branches', create: 'Create branch', legalName: 'Legal name', request: 'Submit for review',
     pay: 'Subscribe in Stripe', pending: 'CNPJ under review', approved: 'Ready to subscribe', rejected: 'Review the CNPJ and resubmit',
-    invoice: 'Each branch has its own monthly billing.', active: 'Active', closed: 'Closed', month: '/ month', noPrice: 'Price temporarily unavailable.', unavailable: 'Branches temporarily unavailable.' },
+    invoice: 'Once the CNPJ is approved, you can subscribe in Stripe. The first branch invoice is issued when you confirm the subscription.', active: 'Active', closed: 'Closed', month: '/ month', noPrice: 'Price temporarily unavailable.', unavailable: 'Branches temporarily unavailable.' },
   es: { branches: 'Sucursales', create: 'Crear sucursal', legalName: 'Razón social', request: 'Enviar para revisión',
     pay: 'Contratar en Stripe', pending: 'CNPJ en revisión', approved: 'Pendiente de contratación', rejected: 'Revise el CNPJ y vuelva a enviar',
-    invoice: 'Cada sucursal se factura por separado cada mes.', active: 'Activa', closed: 'Cerrada', month: '/ mes', noPrice: 'Precio no disponible.', unavailable: 'Sucursales no disponibles.' },
+    invoice: 'Una vez aprobado el CNPJ, puedes contratar en Stripe. La primera factura de la sucursal se emite al confirmar la suscripción.', active: 'Activa', closed: 'Cerrada', month: '/ mes', noPrice: 'Precio no disponible.', unavailable: 'Sucursales no disponibles.' },
   'ja-JP': { branches: '支店', create: '支店を作成', legalName: '法人名', request: '審査に送信',
     pay: 'Stripeで契約', pending: 'CNPJを審査中', approved: '契約待ち', rejected: 'CNPJを確認して再申請してください',
-    invoice: '支店ごとに月額料金が請求されます。', active: '有効', closed: '閉鎖済み', month: '/ 月', noPrice: '料金を取得できません。', unavailable: '支店情報を取得できません。' },
+    invoice: 'CNPJの承認後、Stripeで契約できます。契約を確定すると支店の初回請求書が発行されます。', active: '有効', closed: '閉鎖済み', month: '/ 月', noPrice: '料金を取得できません。', unavailable: '支店情報を取得できません。' },
+} as const;
+
+const BILLING_COPY = {
+  'pt-BR': { perBranch: 'por filial', billing: 'Cobrança e adicionais', manage: 'Gerenciar assinatura da filial', price: 'Mensalidade da filial' },
+  en: { perBranch: 'per branch', billing: 'Billing and add-ons', manage: 'Manage branch subscription', price: 'Branch monthly fee' },
+  es: { perBranch: 'por sucursal', billing: 'Facturación y complementos', manage: 'Gestionar la suscripción de la sucursal', price: 'Cuota mensual de la sucursal' },
+  'ja-JP': { perBranch: '支店ごと', billing: '請求と追加分', manage: '支店の契約を管理', price: '支店の月額料金' },
 } as const;
 
 @Component({
   selector: 'app-billing-branches',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, BillingCapacityComponent, BillingPaymentsComponent],
   template: `
     <section id="billing-branches">
-      <details>
-        <summary>{{ copy().create }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-        <p class="muted">{{ copy().invoice }}</p>
-        <form #registration="ngForm" class="form branch-form" (ngSubmit)="request()">
-          <label>{{ copy().legalName }}<input name="legalName" [(ngModel)]="legalName" maxlength="240" required /></label>
-          <label>CNPJ<input name="cnpj" [(ngModel)]="cnpj" inputmode="numeric" maxlength="18" required /></label>
-          <button class="button secondary" [disabled]="busy() || registration.invalid || !legalName.trim() || !cnpj.trim()">{{ copy().request }}</button>
-        </form>
-      </details>
+      @if (canCreate()) {
+        <details>
+          <summary>{{ copy().create }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+          @if (priceLabel(); as amount) {
+            <p>{{ billingCopy().price }} <strong>{{ amount }} {{ copy().month }} {{ billingCopy().perBranch }}</strong></p>
+          } @else {
+            <p class="muted" role="status">{{ copy().noPrice }}</p>
+          }
+          <p class="muted">{{ copy().invoice }}</p>
+          <form #registration="ngForm" class="form branch-form" (ngSubmit)="request()">
+            <label>{{ copy().legalName }}<input name="legalName" [(ngModel)]="legalName" maxlength="240" required /></label>
+            <label>CNPJ<input name="cnpj" [(ngModel)]="cnpj" inputmode="numeric" maxlength="18" required /></label>
+            <button class="button secondary" [disabled]="busy() || !price() || registration.invalid || !legalName.trim() || !cnpj.trim()">{{ copy().request }}</button>
+          </form>
+        </details>
+      }
       @if (unavailable()) { <p class="muted">{{ copy().unavailable }}</p> }
       @if (branches().length) {
         <h3>{{ copy().branches }}</h3>
         <ul>
           @for (branch of branches(); track branch.id) {
             <li>
-              <div><strong>{{ branch.legal_name }}</strong><small>{{ branch.cnpj_masked }} · {{ status(branch) }}</small></div>
-              @if (branch.status === 'approved' && !branch.workspace_active && !branch.workspace_closed) {
-                @if (priceLabel(); as amount) {
-                  <div class="branch-price"><strong>{{ amount }} {{ copy().month }}</strong>
-                    <button class="button secondary" [disabled]="busy()" (click)="checkout(branch.id)">{{ copy().pay }}</button></div>
-                } @else { <small>{{ copy().noPrice }}</small> }
+              <div class="branch-row">
+                <div><strong>{{ branch.legal_name }}</strong><small>{{ branch.cnpj_masked }} · {{ status(branch) }}</small></div>
+                @if (branch.workspace_active && branch.business_tenant_id) {
+                  <button type="button" class="button secondary" (click)="toggleBilling(branch)"
+                    [attr.aria-expanded]="expanded() === branch.id" [attr.aria-controls]="'branch-billing-' + branch.id">
+                    {{ billingCopy().billing }}
+                  </button>
+                } @else if (branch.status === 'approved' && !branch.workspace_closed) {
+                  @if (priceLabel(); as amount) {
+                    <div class="branch-price"><strong>{{ amount }} {{ copy().month }}</strong>
+                      <button type="button" class="button secondary" [disabled]="busy()" (click)="checkout(branch.id)">{{ copy().pay }}</button></div>
+                  } @else { <small>{{ copy().noPrice }}</small> }
+                }
+              </div>
+              @if (expanded() === branch.id && branch.business_tenant_id; as workspaceId) {
+                <div class="branch-billing" [id]="'branch-billing-' + branch.id">
+                  @if (branchAccount(); as account) {
+                    <app-billing-capacity [tenantId]="workspaceId" [stripeSubscription]="hasStripeSubscription(account)"
+                      (changed)="refreshPayments()" />
+                    <app-billing-payments [tenantId]="workspaceId" [revision]="billingRevision()" />
+                    @if (hasStripeSubscription(account)) {
+                      <button type="button" class="button secondary branch-portal" [disabled]="busy()" (click)="openPortal(workspaceId)">{{ billingCopy().manage }}</button>
+                    }
+                  } @else if (branchUnavailable()) {
+                    <p class="muted" role="status">{{ copy().unavailable }}</p>
+                  } @else {
+                    <p role="status">{{ loadingLabel() }}</p>
+                  }
+                </div>
               }
             </li>
           }
@@ -74,7 +114,10 @@ const COPY = {
     .branch-form { margin-top: .8rem; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
     h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
     ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; padding: .55rem 0; border-bottom: 1px solid #e6ecf3; }
+    li { padding: .55rem 0; border-bottom: 1px solid #e6ecf3; }
+    .branch-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; }
+    .branch-billing { padding: .45rem .75rem .75rem; margin-top: .55rem; background: #f7f9fc; border-radius: .55rem; }
+    .branch-portal { margin-top: .7rem; }
     small { display: block; color: #52647a; }
     .branch-price { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
     @media (max-width: 620px) { .branch-form { grid-template-columns: 1fr; } .branch-form button { justify-self: start; } }
@@ -82,13 +125,20 @@ const COPY = {
 })
 export class BillingBranchesComponent {
   readonly tenantId = input.required<string>();
+  readonly canCreate = input(false);
   readonly price = input<{ unit_amount: number; currency: string }>();
+  readonly priceChanged = output<void>();
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
   private readonly i18n = inject(I18nService);
   readonly busy = signal(false);
   readonly unavailable = signal(false);
   readonly branches = signal<Branch[]>([]);
+  readonly expanded = signal<string | null>(null);
+  readonly branchAccount = signal<BillingAccount | null>(null);
+  readonly branchUnavailable = signal(false);
+  readonly billingRevision = signal(0);
+  private branchAttempt = 0;
   legalName = '';
   cnpj = '';
 
@@ -96,12 +146,53 @@ export class BillingBranchesComponent {
     effect(() => {
       const id = this.tenantId();
       this.branches.set([]);
+      this.expanded.set(null);
+      this.branchAccount.set(null);
       this.unavailable.set(false);
       void this.load(id);
     });
   }
 
   copy() { return COPY[this.i18n.locale()]; }
+  billingCopy() { return BILLING_COPY[this.i18n.locale()]; }
+  loadingLabel(): string { return this.i18n.text('loading'); }
+  refreshPayments(): void { this.billingRevision.update(value => value + 1); }
+
+  hasStripeSubscription(account: BillingAccount): boolean {
+    return account.provider === 'stripe' && !!account.provider_subscription_id;
+  }
+
+  async toggleBilling(branch: Branch): Promise<void> {
+    const attempt = ++this.branchAttempt;
+    if (this.expanded() === branch.id) {
+      this.expanded.set(null);
+      return;
+    }
+    if (!branch.workspace_active || !branch.business_tenant_id) return;
+    const headquarters = this.tenantId();
+    this.branchAccount.set(null);
+    this.branchUnavailable.set(false);
+    this.expanded.set(branch.id);
+    try {
+      const account = await firstValueFrom(this.api.get<BillingAccount>(`/billing/tenants/${branch.business_tenant_id}/account`));
+      if (headquarters === this.tenantId() && attempt === this.branchAttempt) this.branchAccount.set(account);
+    } catch {
+      if (headquarters === this.tenantId() && attempt === this.branchAttempt) this.branchUnavailable.set(true);
+    }
+  }
+
+  async openPortal(workspaceId: string): Promise<void> {
+    if (this.busy()) return;
+    const headquarters = this.tenantId();
+    const branch = this.expanded();
+    this.busy.set(true);
+    try {
+      const portal = await firstValueFrom(this.api.post<{ portal_url: string }>(`/billing/tenants/${workspaceId}/subscription-management`, {}));
+      if (headquarters === this.tenantId() && branch === this.expanded()) window.location.assign(portal.portal_url);
+    } catch (error) {
+      if (headquarters === this.tenantId() && branch === this.expanded()) await this.feedback.error(error);
+    } finally { this.busy.set(false); }
+  }
 
   priceLabel(): string {
     const price = this.price();
@@ -127,7 +218,7 @@ export class BillingBranchesComponent {
   }
 
   async request(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || !this.canCreate() || !this.price()) return;
     const id = this.tenantId();
     this.busy.set(true);
     try {
@@ -144,14 +235,20 @@ export class BillingBranchesComponent {
   }
 
   async checkout(branchId: string): Promise<void> {
-    if (this.busy() || !this.price()) return;
+    const price = this.price();
+    if (this.busy() || !this.canCreate() || !price) return;
     const id = this.tenantId();
     this.busy.set(true);
     try {
-      const checkout = await firstValueFrom(this.api.post<BillingCheckout>(`/billing/tenants/${id}/branches/${branchId}/checkout`, {}));
+      const checkout = await firstValueFrom(this.api.post<BillingCheckout>(`/billing/tenants/${id}/branches/${branchId}/checkout`, {
+        confirmed_price: { currency: price.currency, unit_amount: price.unit_amount },
+      }));
       if (id === this.tenantId()) window.location.assign(checkout.checkout_url);
     } catch (error) {
-      if (id === this.tenantId()) await this.feedback.error(error);
+      if (id === this.tenantId()) {
+        this.priceChanged.emit();
+        await this.feedback.error(error);
+      }
     } finally { this.busy.set(false); }
   }
 }

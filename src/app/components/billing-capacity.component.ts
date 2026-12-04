@@ -14,15 +14,43 @@ interface Capacity {
   recurring_subtotal_minor: number;
   can_purchase: boolean;
   pending_payment: boolean;
+  can_reduce?: boolean;
+  scheduled_reduction_at?: string | null;
+  scheduled_seat_reduction?: number;
+  scheduled_document_reduction?: number;
   invoice_url?: string | null;
 }
 interface Quote extends Capacity {
   token: string;
+  effective_at?: string | null;
   estimated_proration_minor: number;
   contracted_seats: number;
   documents_limit: number;
   team_alternative_subtotal_minor: number | null;
 }
+
+const REDUCTION_COPY = {
+  'pt-BR': {
+    manage: 'Gerenciar adicionais', reduce: 'Reduzir extras', seats: 'Assentos a retirar', documents: 'Documentos a retirar',
+    confirm: 'Confirmar redução', undo: 'Cancelar redução', scheduled: 'Redução agendada para', effective: 'Data da mudança',
+    notice: 'A franquia atual vale até a próxima renovação.', team: 'Se o time ficar acima do novo limite, ajuste os assentos na tela Time.',
+  },
+  en: {
+    manage: 'Manage add-ons', reduce: 'Reduce add-ons', seats: 'Seats to remove', documents: 'Documents to remove',
+    confirm: 'Confirm reduction', undo: 'Cancel reduction', scheduled: 'Reduction scheduled for', effective: 'Effective date',
+    notice: 'Your current allowance stays in place until renewal.', team: 'If your team exceeds the new limit, adjust seats on the Team page.',
+  },
+  es: {
+    manage: 'Gestionar complementos', reduce: 'Reducir complementos', seats: 'Asientos a retirar', documents: 'Documentos a retirar',
+    confirm: 'Confirmar reducción', undo: 'Cancelar reducción', scheduled: 'Reducción prevista para', effective: 'Fecha del cambio',
+    notice: 'La cuota actual se mantiene hasta la próxima renovación.', team: 'Si tu equipo supera el nuevo límite, ajusta los asientos en la página Equipo.',
+  },
+  'ja-JP': {
+    manage: '追加分を管理', reduce: '追加分を減らす', seats: '削減するシート数', documents: '削減する書類数',
+    confirm: '削減を確定', undo: '削減を取り消す', scheduled: '削減予定日', effective: '変更日',
+    notice: '現在の利用枠は次回更新まで維持されます。', team: 'チームが新しい上限を超える場合は、チーム画面でシートを調整してください。',
+  },
+} as const;
 
 const COPY = {
   'pt-BR': { title: 'Assentos e documentos extras', activation: 'Ative uma assinatura mensal deste workspace no Stripe para comprar adicionais.', activate: 'Ativar assinatura de teste', plan: 'Plano base', seat: 'Assentos extras', document: 'Documentos extras', total: 'Subtotal da assinatura', month: '/ mês', year: '/ ano',
@@ -52,8 +80,8 @@ const COPY = {
   standalone: true,
   imports: [FormsModule],
   template: `
-    <section class="capacity" aria-labelledby="capacity-title">
-      <h3 id="capacity-title">{{ copy().title }}</h3>
+    <section class="capacity" [attr.aria-labelledby]="'capacity-title-' + tenantId()">
+      <h3 [id]="'capacity-title-' + tenantId()">{{ copy().title }}</h3>
       @if (summary(); as current) {
         <dl class="breakdown">
           @for (line of current.lines; track line.kind) {
@@ -67,14 +95,36 @@ const COPY = {
           @if (current.invoice_url) { <a class="button secondary" [href]="current.invoice_url">{{ copy().payInvoice }}</a> }
         }
         @if (current.billing_interval === 'year') { <p class="muted">{{ copy().annual }}</p> }
-        @if (current.can_purchase) {
+        @if (current.scheduled_reduction_at) {
+          <p role="status">{{ reductionCopy().scheduled }} <strong>{{ date(current.scheduled_reduction_at) }}</strong>.
+            {{ copy().seat }} −{{ current.scheduled_seat_reduction }} · {{ copy().document }} −{{ current.scheduled_document_reduction }}</p>
+          @if (current.can_reduce) {
+            <button type="button" class="button secondary" [disabled]="busy()" (click)="previewCancelReduction()">{{ reductionCopy().undo }}</button>
+          }
+        }
+        @if (current.can_purchase || current.can_reduce) {
           <details [open]="opened()" (toggle)="opened.set($any($event.target).open)">
-            <summary>{{ copy().add }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-            <form #capacityForm="ngForm" class="form quantities" (ngSubmit)="preview()">
-              <label>{{ copy().seat }}<input type="number" name="seats" min="0" max="999" required [(ngModel)]="seats" (ngModelChange)="clearQuote()" /></label>
-              <label>{{ copy().document }}<input type="number" name="documents" min="0" max="100000" required [(ngModel)]="documents" (ngModelChange)="clearQuote()" /></label>
-              <button class="button secondary" [disabled]="busy() || capacityForm.invalid || (!seats && !documents)">{{ copy().quote }}</button>
-            </form>
+            <summary>{{ current.can_reduce ? reductionCopy().manage : copy().add }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+            @if (current.can_purchase && current.can_reduce) {
+              <div class="capacity-actions">
+                <button type="button" class="button secondary" [attr.aria-pressed]="!reducing()" (click)="setReduction(false)">{{ copy().add }}</button>
+                <button type="button" class="button secondary" [attr.aria-pressed]="reducing()" (click)="setReduction(true)">{{ reductionCopy().reduce }}</button>
+              </div>
+            }
+            @if (reducing() || !current.can_purchase) {
+              <p class="muted">{{ reductionCopy().notice }}</p>
+              <form #reductionForm="ngForm" class="form quantities" (ngSubmit)="previewReduction()">
+                <label>{{ reductionCopy().seats }}<input type="number" name="removeSeats" min="0" [max]="units('seat')" step="1" required [(ngModel)]="removeSeats" (ngModelChange)="clearQuote()" /></label>
+                <label>{{ reductionCopy().documents }}<input type="number" name="removeDocuments" min="0" [max]="units('document')" step="1" required [(ngModel)]="removeDocuments" (ngModelChange)="clearQuote()" /></label>
+                <button class="button secondary" [disabled]="busy() || reductionForm.invalid || !reductionChanged(current)">{{ copy().quote }}</button>
+              </form>
+            } @else {
+              <form #capacityForm="ngForm" class="form quantities" (ngSubmit)="preview()">
+                <label>{{ copy().seat }}<input type="number" name="seats" min="0" max="999" required [(ngModel)]="seats" (ngModelChange)="clearQuote()" /></label>
+                <label>{{ copy().document }}<input type="number" name="documents" min="0" max="100000" required [(ngModel)]="documents" (ngModelChange)="clearQuote()" /></label>
+                <button class="button secondary" [disabled]="busy() || capacityForm.invalid || (!seats && !documents)">{{ copy().quote }}</button>
+              </form>
+            }
             @if (quote(); as preview) {
               <div class="preview" aria-live="polite">
                 <dl class="breakdown">
@@ -83,10 +133,16 @@ const COPY = {
                     <dd>{{ money(line.quantity * line.unit_amount_minor, preview.currency) }}</dd></div>
                   }
                   <div><dt>{{ copy().now }}</dt><dd>{{ money(preview.estimated_proration_minor, preview.currency) }}</dd></div>
+                  @if (preview.effective_at) {
+                    <div><dt>{{ reductionCopy().effective }}</dt><dd>{{ date(preview.effective_at) }}</dd></div>
+                  }
                   <div><dt>{{ copy().next }}</dt><dd>{{ money(preview.recurring_subtotal_minor, preview.currency) }}</dd></div>
                   <div><dt>{{ copy().seatsAfter }}</dt><dd>{{ preview.contracted_seats }}</dd></div>
                   <div><dt>{{ copy().documentsAfter }}</dt><dd>{{ preview.documents_limit }}</dd></div>
                 </dl>
+                @if (preview.effective_at && removeSeats > 0) {
+                  <p class="muted">{{ reductionCopy().team }}</p>
+                }
                 @if (preview.team_alternative_subtotal_minor !== null) {
                   <p>{{ copy().alternative }} <strong>{{ money(preview.team_alternative_subtotal_minor, preview.currency) }} {{ copy().month }}</strong> {{ copy().keeping }}.
                     {{ copy().saving }} {{ money(preview.recurring_subtotal_minor - preview.team_alternative_subtotal_minor, preview.currency) }}.</p>
@@ -95,7 +151,7 @@ const COPY = {
                   @if (preview.team_alternative_subtotal_minor !== null) {
                     <button class="button secondary" [disabled]="busy()" (click)="previewTeam(true)">{{ copy().upgrade }}</button>
                   }
-                  <button class="button" [disabled]="busy()" (click)="confirm()">{{ quotedUpgrade() ? copy().upgradeConfirm : copy().confirm }}</button>
+                  <button class="button" [disabled]="busy()" (click)="confirm()">{{ confirmationLabel(preview) }}</button>
                 </div>
               </div>
             }
@@ -124,6 +180,8 @@ const COPY = {
     summary { display: flex; justify-content: space-between; cursor: pointer; list-style: none; font-weight: 700; }
     summary::-webkit-details-marker { display: none; }
     details[open] summary i { transform: rotate(180deg); }
+    .capacity-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+    .capacity-actions [aria-pressed=true] { border-color: currentColor; }
     .quantities { margin-top: .8rem; display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: .6rem; }
     .preview { background: #f4f7fb; padding: .8rem; border-radius: .6rem; margin-top: .75rem; }
     .confirm { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; margin-top: .65rem; }
@@ -147,6 +205,9 @@ export class BillingCapacityComponent {
   readonly busy = signal(false);
   readonly opened = signal(false);
   readonly unavailable = signal(false);
+  readonly reducing = signal(false);
+  removeSeats = 0;
+  removeDocuments = 0;
   seats = 1;
   documents = 20;
   private quoteVersion = 0;
@@ -157,12 +218,35 @@ export class BillingCapacityComponent {
       this.summary.set(null);
       this.unavailable.set(false);
       this.opened.set(false);
+      this.reducing.set(false);
       this.clearQuote();
       if (this.stripeSubscription()) void this.load(id);
     });
   }
 
   copy() { return COPY[this.i18n.locale()]; }
+  reductionCopy() { return REDUCTION_COPY[this.i18n.locale()]; }
+  date(value: string): string {
+    return new Intl.DateTimeFormat(this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  }
+  units(kind: 'seat' | 'document'): number {
+    return this.summary()?.lines.find(line => line.kind === kind)?.quantity ?? 0;
+  }
+  reductionChanged(current: Capacity): boolean {
+    return Number.isInteger(this.removeSeats) && Number.isInteger(this.removeDocuments) &&
+      (this.removeSeats !== (current.scheduled_seat_reduction ?? 0) ||
+        this.removeDocuments !== (current.scheduled_document_reduction ?? 0));
+  }
+  confirmationLabel(preview: Quote): string {
+    if (preview.effective_at) {
+      return this.removeSeats || this.removeDocuments ? this.reductionCopy().confirm : this.reductionCopy().undo;
+    }
+    return this.quotedUpgrade() ? this.copy().upgradeConfirm : this.copy().confirm;
+  }
+  setReduction(value: boolean): void {
+    this.reducing.set(value);
+    this.clearQuote();
+  }
   money(amount: number, currency: string): string {
     return new Intl.NumberFormat(this.i18n.locale(), { style: 'currency', currency }).format(amount / (currency === 'JPY' ? 1 : 100));
   }
@@ -171,25 +255,47 @@ export class BillingCapacityComponent {
   private async load(id: string): Promise<void> {
     try {
       const summary = await firstValueFrom(this.api.get<Capacity>(`/billing/tenants/${id}/capacity`));
-      if (id === this.tenantId() && this.stripeSubscription()) this.summary.set(summary);
+      if (id === this.tenantId() && this.stripeSubscription()) {
+        this.removeSeats = summary.scheduled_seat_reduction ?? 0;
+        this.removeDocuments = summary.scheduled_document_reduction ?? 0;
+        this.summary.set(summary);
+      }
     } catch {
       if (id === this.tenantId() && this.stripeSubscription()) this.unavailable.set(true);
     }
   }
 
-  async preview(upgrade = false, includeDocuments = true): Promise<void> {
+  preview(upgrade = false, includeDocuments = true): Promise<void> {
+    return this.requestQuote({
+      seats: upgrade ? 0 : this.seats, documents: includeDocuments ? this.documents : 0, upgrade_to_team: upgrade,
+    });
+  }
+
+  previewReduction(): Promise<void> {
+    const current = this.summary();
+    if (!current || !this.reductionChanged(current)) return Promise.resolve();
+    return this.requestQuote({ seats: this.removeSeats, documents: this.removeDocuments, reduce: true });
+  }
+
+  previewCancelReduction(): Promise<void> {
+    this.removeSeats = 0;
+    this.removeDocuments = 0;
+    this.setReduction(true);
+    this.opened.set(true);
+    return this.previewReduction();
+  }
+
+  private async requestQuote(request: { seats: number; documents: number; upgrade_to_team?: boolean; reduce?: boolean }): Promise<void> {
     if (this.busy()) return;
     const id = this.tenantId();
     const version = ++this.quoteVersion;
     this.quote.set(null);
     this.busy.set(true);
     try {
-      const quote = await firstValueFrom(this.api.post<Quote>(`/billing/tenants/${id}/capacity/quote`, {
-        seats: upgrade ? 0 : this.seats, documents: includeDocuments ? this.documents : 0, upgrade_to_team: upgrade,
-      }));
+      const quote = await firstValueFrom(this.api.post<Quote>(`/billing/tenants/${id}/capacity/quote`, request));
       if (id === this.tenantId() && version === this.quoteVersion) {
         this.quote.set(quote);
-        this.quotedUpgrade.set(upgrade);
+        this.quotedUpgrade.set(Boolean(request.upgrade_to_team));
       }
     } catch (error) {
       if (id === this.tenantId()) await this.feedback.error(error);
@@ -197,6 +303,7 @@ export class BillingCapacityComponent {
   }
 
   previewTeam(includeDocuments = false): Promise<void> {
+    this.setReduction(false);
     this.opened.set(true);
     this.host.nativeElement.scrollIntoView({ block: "nearest" });
     return this.preview(true, includeDocuments);
@@ -208,7 +315,7 @@ export class BillingCapacityComponent {
     const id = this.tenantId();
     this.busy.set(true);
     try {
-      const result = await firstValueFrom(this.api.post<{ status: 'applied' | 'pending_payment'; invoice_url?: string }>(
+      const result = await firstValueFrom(this.api.post<{ status: 'applied' | 'pending_payment' | 'scheduled'; invoice_url?: string }>(
         `/billing/tenants/${id}/capacity/confirm`, { token: quote.token },
       ));
       if (id !== this.tenantId()) return;
