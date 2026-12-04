@@ -218,7 +218,7 @@ test('abre a fatura dos adicionais em outra aba e mantém o painel do Rúbrica',
   await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
   const rubricaUrl = page.url();
   const invoiceTab = context.waitForEvent('page');
-  await page.locator('.capacity-header').getByRole('link', { name: 'Abrir fatura no Stripe' }).click();
+  await page.getByRole('region', { name: 'Pagamento dos adicionais' }).getByRole('link', { name: 'Abrir fatura no Stripe' }).click();
   const invoice = await invoiceTab;
   await expect(invoice).toHaveURL('https://invoice.stripe.com/fixture-capacity');
   await invoice.close();
@@ -258,7 +258,7 @@ test('permite trocar o cartão e pagar a mesma fatura pendente', async ({ page, 
   await page.getByRole('button', { name: 'Ver cotação' }).click();
   await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
   const returnUrl = page.url();
-  await page.getByRole('button', { name: 'Atualizar cartão' }).click();
+  await page.getByRole('region', { name: 'Pagamento dos adicionais' }).getByRole('button', { name: 'Atualizar cartão' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/fixture-update-card');
   await page.goto(returnUrl);
   await page.getByRole('button', { name: 'Tentar pagar a fatura' }).click();

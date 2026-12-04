@@ -69,7 +69,7 @@ interface BusinessUpgradeReview {
             @if (businessCapacityPlan() || hasStripeSubscription() || (closureState()?.organization_root && closureState()?.can_manage)) {
               <div class="billing-panels" [class.billing-panels-split]="businessCapacityPlan() && (hasStripeSubscription() || (closureState()?.organization_root && closureState()?.can_manage))">
                 @if (businessCapacityPlan(); as plan) {
-                  <app-billing-capacity class="card capacity-panel" [tenantId]="tenantId()" [stripeSubscription]="hasStripeSubscription()"
+                  <app-billing-capacity class="capacity-panel" [standaloneCard]="true" [tenantId]="tenantId()" [stripeSubscription]="hasStripeSubscription()"
                     [canActivateTestSubscription]="!!account()?.can_activate_test_subscription" [activating]="submitting()"
                     (changed)="reloadCapacityAccount()" (activate)="activateTestSubscription(plan)" />
                 }
@@ -195,8 +195,7 @@ interface BusinessUpgradeReview {
     .summary-controls i { margin-inline-start: .25rem; }
     .billing-panels, .billing-tools { display: grid; align-items: start; gap: 1rem; min-width: 0; }
     .billing-panels-split { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
-    .billing-tool, .capacity-panel { display: block; min-width: 0; }
-    .capacity-panel { padding: clamp(1rem, 2.2vw, 1.5rem); }
+    .billing-tool { display: block; min-width: 0; }
     .billing-tool { padding: .85rem 1rem; }
     @media (max-width: 1040px) { .billing-panels-split { grid-template-columns: minmax(0, 1fr); } }
     .checkout-qr { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding: 1rem; border: 1px solid #dde5ee; border-radius: 12px; }
