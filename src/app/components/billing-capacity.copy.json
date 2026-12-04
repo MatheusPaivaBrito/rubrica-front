@@ -1,0 +1,30 @@
+{
+  "pt-BR": {
+    "plan": "Plano",
+    "extras": "Extras",
+    "noExtras": "Sem extras na nova composição.",
+    "terms": "Cobrança e franquia",
+    "total": "Total mensal dos itens"
+  },
+  "en": {
+    "plan": "Plan",
+    "extras": "Add-ons",
+    "noExtras": "No add-ons in this quote.",
+    "terms": "Billing and allowance",
+    "total": "Monthly item total"
+  },
+  "es": {
+    "plan": "Plan",
+    "extras": "Complementos",
+    "noExtras": "Sin complementos en esta cotización.",
+    "terms": "Facturación y cuota",
+    "total": "Total mensual de los conceptos"
+  },
+  "ja-JP": {
+    "plan": "プラン",
+    "extras": "追加分",
+    "noExtras": "この見積もりに追加分はありません。",
+    "terms": "請求と利用枠",
+    "total": "月額料金の合計"
+  }
+}
