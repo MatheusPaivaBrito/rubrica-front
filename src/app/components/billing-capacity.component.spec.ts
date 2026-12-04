@@ -59,10 +59,9 @@ describe('Capacity quote', () => {
     await fixture.whenStable();
     const component = fixture.componentInstance;
     api.post.mockReturnValue(of(quote));
-    component.setReduction(true);
     component.opened.set(true);
-    component.removeSeats = 1;
-    await component.previewReduction();
+    component.seats = 1;
+    await component.preview();
     fixture.detectChanges();
 
     const preview: HTMLElement = fixture.nativeElement.querySelector('.preview');
@@ -78,15 +77,41 @@ describe('Capacity quote', () => {
     });
   });
 
+  it.each([
+    [5, 20, { seats: 5, documents: 0, reduce: true }],
+    [15, 20, { seats: 5, documents: 0, upgrade_to_team: false }],
+    [10, 25, { seats: 0, documents: 5, upgrade_to_team: false }],
+    [10, 20, null],
+    [5, 25, null],
+    [10.5, 20, null],
+  ])('translates desired totals of %s seats and %s documents', async (seats, documents, expected) => {
+    api.get.mockReturnValue(of({ ...summary, lines: [summary.lines[0], { ...summary.lines[1], quantity: 10 }, summary.lines[2]] }));
+    api.post.mockReturnValue(of(quote));
+    const fixture = create();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    expect([component.seats, component.documents]).toEqual([10, 20]);
+
+    component.seats = seats;
+    component.documents = documents;
+    await component.preview();
+
+    if (expected) {
+      expect(api.post).toHaveBeenCalledExactlyOnceWith('/billing/tenants/branch-a/capacity/quote', expected);
+    } else {
+      expect(api.post).not.toHaveBeenCalled();
+    }
+  });
+
   it('discards an earlier quote after the removal quantities are edited', async () => {
     const pending = new Subject<unknown>();
     api.post.mockReturnValue(pending);
     const fixture = create();
     await fixture.whenStable();
     const component = fixture.componentInstance;
-    component.removeSeats = 1;
-    const request = component.previewReduction();
-    component.removeSeats = 2;
+    component.seats = 1;
+    const request = component.preview();
+    component.seats = 0;
     component.clearQuote();
     pending.next(quote);
     await request;
@@ -119,6 +144,7 @@ describe('Capacity quote', () => {
     await fixture.whenStable();
     const component = fixture.componentInstance;
     api.post.mockReturnValueOnce(of(quote)).mockReturnValueOnce(confirmation);
+    component.seats = 3;
     await component.preview();
     const request = component.confirm();
     fixture.destroy();

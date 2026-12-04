@@ -32,22 +32,22 @@ interface Quote extends Capacity {
 
 const REDUCTION_COPY = {
   'pt-BR': {
-    manage: 'Gerenciar adicionais', reduce: 'Reduzir extras', seats: 'Assentos a retirar', documents: 'Documentos a retirar',
+    manage: 'Gerenciar adicionais', target: 'Informe o total de extras que deseja manter, além da franquia do plano.', mixed: 'Para aumentar um extra e reduzir outro, faça uma alteração de cada vez.', locked: 'Cancele a redução agendada antes de aumentar os extras.',
     confirm: 'Confirmar redução', undo: 'Cancelar redução', scheduled: 'Redução agendada para', effective: 'Data da mudança',
     notice: 'A franquia atual vale até a próxima renovação.', team: 'Se o time ficar acima do novo limite, ajuste os assentos na tela Time.',
   },
   en: {
-    manage: 'Manage add-ons', reduce: 'Reduce add-ons', seats: 'Seats to remove', documents: 'Documents to remove',
+    manage: 'Manage add-ons', target: 'Enter the total add-ons you want in addition to your plan allowance.', mixed: 'To increase one add-on and reduce another, make one change at a time.', locked: 'Cancel the scheduled reduction before increasing add-ons.',
     confirm: 'Confirm reduction', undo: 'Cancel reduction', scheduled: 'Reduction scheduled for', effective: 'Effective date',
     notice: 'Your current allowance stays in place until renewal.', team: 'If your team exceeds the new limit, adjust seats on the Team page.',
   },
   es: {
-    manage: 'Gestionar complementos', reduce: 'Reducir complementos', seats: 'Asientos a retirar', documents: 'Documentos a retirar',
+    manage: 'Gestionar complementos', target: 'Indica el total de complementos que deseas sumar a la cuota del plan.', mixed: 'Para aumentar un complemento y reducir otro, haz un cambio a la vez.', locked: 'Cancela la reducción programada antes de aumentar los complementos.',
     confirm: 'Confirmar reducción', undo: 'Cancelar reducción', scheduled: 'Reducción prevista para', effective: 'Fecha del cambio',
     notice: 'La cuota actual se mantiene hasta la próxima renovación.', team: 'Si tu equipo supera el nuevo límite, ajusta los asientos en la página Equipo.',
   },
   'ja-JP': {
-    manage: '追加分を管理', reduce: '追加分を減らす', seats: '削減するシート数', documents: '削減する書類数',
+    manage: '追加分を管理', target: 'プランの利用枠に加える追加分の合計を入力してください。', mixed: '一方を増やしてもう一方を減らす場合は、変更を一つずつ行ってください。', locked: '追加分を増やすには、予定されている削減を取り消してください。',
     confirm: '削減を確定', undo: '削減を取り消す', scheduled: '削減予定日', effective: '変更日',
     notice: '現在の利用枠は次回更新まで維持されます。', team: 'チームが新しい上限を超える場合は、チーム画面でシートを調整してください。',
   },
@@ -55,22 +55,22 @@ const REDUCTION_COPY = {
 
 const COPY = {
   'pt-BR': { title: 'Assentos e documentos extras', activation: 'Ative uma assinatura mensal deste workspace no Stripe para comprar adicionais.', activate: 'Ativar assinatura de teste', plan: 'Plano base', seat: 'Assentos extras', document: 'Documentos extras', total: 'Subtotal da assinatura', month: '/ mês', year: '/ ano',
-    add: 'Adicionar capacidade', quote: 'Ver cotação', confirm: 'Confirmar compra', now: 'Cobrança estimada agora',
+    quote: 'Ver cotação', confirm: 'Confirmar compra', now: 'Cobrança estimada agora',
     seatsAfter: 'Total de assentos', documentsAfter: 'Franquia de documentos', upgrade: 'Cotar troca para Equipe', upgradeConfirm: 'Confirmar troca para Equipe',
     alternative: 'Equipe sai por', saving: 'Economia mensal', keeping: 'com os extras já contratados', annual: 'Adicionais disponíveis para contratos mensais.',
     payInvoice: 'Abrir fatura no Stripe', pending: 'Aguardando confirmação do pagamento.', unavailable: 'Valores da assinatura indisponíveis no momento.' },
   en: { title: 'Extra seats and documents', activation: 'Activate a monthly Stripe subscription for this workspace to purchase add-ons.', activate: 'Activate test subscription', plan: 'Base plan', seat: 'Extra seats', document: 'Extra documents', total: 'Subscription subtotal', month: '/ month', year: '/ year',
-    add: 'Add capacity', quote: 'Get quote', confirm: 'Confirm purchase', now: 'Estimated charge now',
+    quote: 'Get quote', confirm: 'Confirm purchase', now: 'Estimated charge now',
     seatsAfter: 'Total seats', documentsAfter: 'Document allowance', upgrade: 'Get Team upgrade quote', upgradeConfirm: 'Confirm Team upgrade',
     alternative: 'Team costs', saving: 'Monthly savings', keeping: 'with your existing add-ons', annual: 'Add-ons are available on monthly subscriptions.',
     payInvoice: 'Open Stripe invoice', pending: 'Waiting for payment confirmation.', unavailable: 'Subscription prices are temporarily unavailable.' },
   es: { title: 'Asientos y documentos extra', activation: 'Activa una suscripción mensual de este espacio en Stripe para comprar complementos.', activate: 'Activar suscripción de prueba', plan: 'Plan base', seat: 'Asientos extra', document: 'Documentos extra', total: 'Subtotal de la suscripción', month: '/ mes', year: '/ año',
-    add: 'Ampliar capacidad', quote: 'Ver cotización', confirm: 'Confirmar compra', now: 'Cobro estimado ahora',
+    quote: 'Ver cotización', confirm: 'Confirmar compra', now: 'Cobro estimado ahora',
     seatsAfter: 'Total de asientos', documentsAfter: 'Cuota de documentos', upgrade: 'Cotizar cambio a Equipo', upgradeConfirm: 'Confirmar cambio a Equipo',
     alternative: 'Equipo cuesta', saving: 'Ahorro mensual', keeping: 'con los complementos actuales', annual: 'Complementos disponibles en suscripciones mensuales.',
     payInvoice: 'Abrir factura en Stripe', pending: 'A la espera de la confirmación del pago.', unavailable: 'Los precios de la suscripción no están disponibles.' },
   'ja-JP': { title: '追加シートと書類', activation: '追加購入には、このワークスペースの月額契約をStripeで有効にしてください。', activate: 'テスト契約を有効にする', plan: '基本プラン', seat: '追加シート', document: '追加書類', total: '契約の小計', month: '/ 月', year: '/ 年',
-    add: '利用枠を追加', quote: '見積もりを表示', confirm: '購入を確定', now: '今回の請求見込み',
+    quote: '見積もりを表示', confirm: '購入を確定', now: '今回の請求見込み',
     seatsAfter: '合計シート数', documentsAfter: '書類の利用枠', upgrade: 'チームへの変更を見積もる', upgradeConfirm: 'チームへの変更を確定',
     alternative: 'チームの料金', saving: '月額の節約額', keeping: '現在の追加分を含む', annual: '追加購入は月払いの契約で利用できます。',
     payInvoice: 'Stripeの請求書を開く', pending: '支払いの確認を待っています。', unavailable: '契約料金を取得できません。' },
@@ -112,26 +112,15 @@ const COPY = {
         }
         @if (current.can_purchase || current.can_reduce) {
           <details [open]="opened()" (toggle)="opened.set($any($event.target).open)">
-            <summary>{{ current.can_reduce ? reductionCopy().manage : copy().add }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-            @if (current.can_purchase && current.can_reduce) {
-              <div class="capacity-actions">
-                <button type="button" class="button secondary" [attr.aria-pressed]="!reducing()" (click)="setReduction(false)">{{ copy().add }}</button>
-                <button type="button" class="button secondary" [attr.aria-pressed]="reducing()" (click)="setReduction(true)">{{ reductionCopy().reduce }}</button>
-              </div>
-            }
-            @if (reducing() || !current.can_purchase) {
-              <p class="muted">{{ reductionCopy().notice }}</p>
-              <form #reductionForm="ngForm" class="form quantities" (ngSubmit)="previewReduction()">
-                <label>{{ reductionCopy().seats }}<input type="number" name="removeSeats" min="0" [max]="units('seat')" step="1" required [(ngModel)]="removeSeats" (ngModelChange)="clearQuote()" /></label>
-                <label>{{ reductionCopy().documents }}<input type="number" name="removeDocuments" min="0" [max]="units('document')" step="1" required [(ngModel)]="removeDocuments" (ngModelChange)="clearQuote()" /></label>
-                <button class="button secondary" [disabled]="busy() || reductionForm.invalid || !reductionChanged(current)">{{ copy().quote }}</button>
-              </form>
-            } @else {
-              <form #capacityForm="ngForm" class="form quantities" (ngSubmit)="preview()">
-                <label>{{ copy().seat }}<input type="number" name="seats" min="0" max="999" required [(ngModel)]="seats" (ngModelChange)="clearQuote()" /></label>
-                <label>{{ copy().document }}<input type="number" name="documents" min="0" max="100000" required [(ngModel)]="documents" (ngModelChange)="clearQuote()" /></label>
-                <button class="button secondary" [disabled]="busy() || capacityForm.invalid || (!seats && !documents)">{{ copy().quote }}</button>
-              </form>
+            <summary>{{ reductionCopy().manage }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+            <p class="muted">{{ reductionCopy().target }}</p>
+            <form #capacityForm="ngForm" class="form quantities" (ngSubmit)="preview()">
+              <label>{{ copy().seat }}<input type="number" name="seats" min="0" max="999" step="1" required [(ngModel)]="seats" (ngModelChange)="clearQuote()" /></label>
+              <label>{{ copy().document }}<input type="number" name="documents" min="0" max="100000" step="1" required [(ngModel)]="documents" (ngModelChange)="clearQuote()" /></label>
+              <button class="button secondary" [disabled]="busy() || capacityForm.invalid || !canQuote(current)">{{ copy().quote }}</button>
+            </form>
+            @if (quoteHelp(current); as help) {
+              <p class="muted" aria-live="polite">{{ help }}</p>
             }
             @if (quote(); as preview) {
               <div class="preview" aria-live="polite">
@@ -167,7 +156,7 @@ const COPY = {
                 <dl class="breakdown quote-total">
                   <div><dt>{{ quoteCopy().total }}</dt><dd>{{ money(preview.recurring_subtotal_minor, preview.currency) }} {{ copy().month }}</dd></div>
                 </dl>
-                @if (preview.effective_at && removeSeats > 0) {
+                @if (preview.effective_at && (quoteLine(preview, 'seat')?.quantity ?? 0) < units('seat')) {
                   <p class="muted">{{ reductionCopy().team }}</p>
                 }
                 @if (preview.team_alternative_subtotal_minor !== null) {
@@ -217,8 +206,6 @@ const COPY = {
     summary { display: flex; justify-content: space-between; cursor: pointer; list-style: none; font-weight: 700; }
     summary::-webkit-details-marker { display: none; }
     details[open] summary i { transform: rotate(180deg); }
-    .capacity-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
-    .capacity-actions [aria-pressed=true] { border-color: currentColor; }
     .quantities { margin-top: .8rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: .6rem; }
     .preview { background: #f4f7fb; padding: .8rem; border-radius: .6rem; margin-top: .75rem; }
     .quote-group + .quote-group { margin-top: .8rem; }
@@ -255,11 +242,8 @@ export class BillingCapacityComponent {
   readonly busy = signal(false);
   readonly opened = signal(false);
   readonly unavailable = signal(false);
-  readonly reducing = signal(false);
-  removeSeats = 0;
-  removeDocuments = 0;
-  seats = 1;
-  documents = 20;
+  seats = 0;
+  documents = 0;
   private quoteVersion = 0;
   private workspaceVersion = 0;
 
@@ -270,7 +254,6 @@ export class BillingCapacityComponent {
       this.summary.set(null);
       this.unavailable.set(false);
       this.opened.set(false);
-      this.reducing.set(false);
       this.clearQuote();
       if (this.stripeSubscription()) void this.load(id, workspaceVersion);
     });
@@ -288,20 +271,35 @@ export class BillingCapacityComponent {
   units(kind: 'seat' | 'document'): number {
     return this.summary()?.lines.find(line => line.kind === kind)?.quantity ?? 0;
   }
-  reductionChanged(current: Capacity): boolean {
-    return Number.isInteger(this.removeSeats) && Number.isInteger(this.removeDocuments) &&
-      (this.removeSeats !== (current.scheduled_seat_reduction ?? 0) ||
-        this.removeDocuments !== (current.scheduled_document_reduction ?? 0));
+  private deltas() {
+    return { seats: this.seats - this.units('seat'), documents: this.documents - this.units('document') };
   }
+
+  canQuote(current: Capacity): boolean {
+    if (!Number.isInteger(this.seats) || this.seats < 0 || this.seats > 999 ||
+        !Number.isInteger(this.documents) || this.documents < 0 || this.documents > 100000) return false;
+    const { seats, documents } = this.deltas();
+    if (seats > 0 || documents > 0) return current.can_purchase && seats >= 0 && documents >= 0;
+    return !!current.can_reduce && (seats < 0 || documents < 0) &&
+      (-seats !== (current.scheduled_seat_reduction ?? 0) ||
+        -documents !== (current.scheduled_document_reduction ?? 0));
+  }
+
+  quoteHelp(current: Capacity): string {
+    const { seats, documents } = this.deltas();
+    if (seats * documents < 0) return this.reductionCopy().mixed;
+    if ((seats > 0 || documents > 0) && current.scheduled_reduction_at) return this.reductionCopy().locked;
+    if (seats < 0 || documents < 0) return this.reductionCopy().notice;
+    return '';
+  }
+
   confirmationLabel(preview: Quote): string {
     if (preview.effective_at) {
-      return this.removeSeats || this.removeDocuments ? this.reductionCopy().confirm : this.reductionCopy().undo;
+      const reducesSeats = (this.quoteLine(preview, 'seat')?.quantity ?? 0) < this.units('seat');
+      const reducesDocuments = (this.quoteLine(preview, 'document')?.quantity ?? 0) < this.units('document');
+      return reducesSeats || reducesDocuments ? this.reductionCopy().confirm : this.reductionCopy().undo;
     }
     return this.quotedUpgrade() ? this.copy().upgradeConfirm : this.copy().confirm;
-  }
-  setReduction(value: boolean): void {
-    this.reducing.set(value);
-    this.clearQuote();
   }
   money(amount: number, currency: string): string {
     return new Intl.NumberFormat(this.i18n.locale(), { style: 'currency', currency }).format(amount / (currency === 'JPY' ? 1 : 100));
@@ -316,33 +314,29 @@ export class BillingCapacityComponent {
     try {
       const summary = await firstValueFrom(this.api.get<Capacity>(`/billing/tenants/${id}/capacity`));
       if (this.isCurrentWorkspace(id, workspaceVersion)) {
-        this.removeSeats = summary.scheduled_seat_reduction ?? 0;
-        this.removeDocuments = summary.scheduled_document_reduction ?? 0;
         this.summary.set(summary);
+        this.seats = this.units('seat');
+        this.documents = this.units('document');
       }
     } catch {
       if (this.isCurrentWorkspace(id, workspaceVersion)) this.unavailable.set(true);
     }
   }
 
-  preview(upgrade = false, includeDocuments = true): Promise<void> {
-    return this.requestQuote({
-      seats: upgrade ? 0 : this.seats, documents: includeDocuments ? this.documents : 0, upgrade_to_team: upgrade,
-    });
-  }
-
-  previewReduction(): Promise<void> {
+  preview(): Promise<void> {
     const current = this.summary();
-    if (!current || !this.reductionChanged(current)) return Promise.resolve();
-    return this.requestQuote({ seats: this.removeSeats, documents: this.removeDocuments, reduce: true });
+    if (!current || !this.canQuote(current)) return Promise.resolve();
+    const { seats, documents } = this.deltas();
+    return seats < 0 || documents < 0
+      ? this.requestQuote({ seats: Math.abs(seats), documents: Math.abs(documents), reduce: true })
+      : this.requestQuote({ seats, documents, upgrade_to_team: false });
   }
 
   previewCancelReduction(): Promise<void> {
-    this.removeSeats = 0;
-    this.removeDocuments = 0;
-    this.setReduction(true);
+    this.seats = this.units('seat');
+    this.documents = this.units('document');
     this.opened.set(true);
-    return this.previewReduction();
+    return this.requestQuote({ seats: 0, documents: 0, reduce: true });
   }
 
   private async requestQuote(request: { seats: number; documents: number; upgrade_to_team?: boolean; reduce?: boolean }): Promise<void> {
@@ -364,10 +358,9 @@ export class BillingCapacityComponent {
   }
 
   previewTeam(includeDocuments = false): Promise<void> {
-    this.setReduction(false);
     this.opened.set(true);
     this.host.nativeElement.scrollIntoView({ block: "nearest" });
-    return this.preview(true, includeDocuments);
+    return this.requestQuote({ seats: 0, documents: includeDocuments ? Math.max(0, this.deltas().documents) : 0, upgrade_to_team: true });
   }
 
   async confirm(): Promise<void> {

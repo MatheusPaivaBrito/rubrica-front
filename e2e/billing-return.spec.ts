@@ -172,10 +172,10 @@ test('admin cota somente documentos antes de confirmar e vê o preço da filial'
   await expect(extras.getByText('Subtotal da assinatura')).toBeVisible();
   await expect(page.locator('app-billing-payments.billing-tool').getByText('Histórico de faturas')).toBeVisible();
   await expect.poll(() => page.locator('.billing-container').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await page.getByText('Adicionar capacidade', { exact: true }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Assentos extras' })).toHaveValue('1');
-  await expect(page.getByRole('spinbutton', { name: 'Documentos extras' })).toHaveValue('20');
-  await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('0');
+  await page.getByText('Gerenciar adicionais', { exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Assentos extras' })).toHaveValue('0');
+  await expect(page.getByRole('spinbutton', { name: 'Documentos extras' })).toHaveValue('0');
+  await page.getByRole('spinbutton', { name: 'Documentos extras' }).fill('20');
   await page.getByRole('button', { name: 'Ver cotação' }).click();
   await expect(page.getByText('Cobrança estimada agora')).toBeVisible();
   expect(quotes).toEqual([{ seats: 0, documents: 20, upgrade_to_team: false }]);
@@ -219,9 +219,8 @@ test('cotação de redução de extras separa plano, adicionais e total mensal',
   await page.goto('/plan?tenant=branch-id');
 
   await page.getByText('Gerenciar adicionais', { exact: true }).click();
-  await page.getByRole('button', { name: 'Reduzir extras' }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Assentos a retirar' })).toHaveAttribute('max', '2');
-  await page.getByRole('spinbutton', { name: 'Assentos a retirar' }).fill('1');
+  await expect(page.getByRole('spinbutton', { name: 'Assentos extras' })).toHaveValue('2');
+  await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
   await page.getByRole('button', { name: 'Ver cotação' }).click();
   const preview = page.locator('.preview');
   await expect(preview.getByRole('heading', { level: 4 })).toHaveText(['Plano', 'Extras', 'Cobrança e franquia']);
@@ -252,9 +251,8 @@ test('cotação sem extras mantém a seção e o total do plano', async ({ page 
   await page.goto('/plan?tenant=branch-id');
 
   await page.getByText('Gerenciar adicionais', { exact: true }).click();
-  await page.getByRole('button', { name: 'Reduzir extras' }).click();
-  await page.getByRole('spinbutton', { name: 'Assentos a retirar' }).fill('2');
-  await page.getByRole('spinbutton', { name: 'Documentos a retirar' }).fill('20');
+  await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('0');
+  await page.getByRole('spinbutton', { name: 'Documentos extras' }).fill('0');
   await page.getByRole('button', { name: 'Ver cotação' }).click();
 
   const preview = page.locator('.preview');
@@ -275,8 +273,8 @@ test('cobrança por filial separa os históricos e restringe a compra à unidade
   await expect(workspaceA.locator('app-billing-payments').getByText(/49,90/)).toBeVisible();
   expect(invoiceReads).toEqual(['workspace-a']);
 
-  await workspaceA.getByText('Adicionar capacidade', { exact: true }).click();
-  await workspaceA.getByRole('spinbutton', { name: 'Documentos extras' }).fill('0');
+  await workspaceA.getByText('Gerenciar adicionais', { exact: true }).click();
+  await workspaceA.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
   await workspaceA.getByRole('button', { name: 'Ver cotação' }).click();
   await workspaceA.getByRole('button', { name: 'Confirmar compra' }).click();
   await expect.poll(() => capacityWrites).toEqual(['/billing/tenants/workspace-a/capacity/quote', '/billing/tenants/workspace-a/capacity/confirm']);
