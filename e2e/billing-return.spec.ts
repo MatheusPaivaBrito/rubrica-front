@@ -340,7 +340,10 @@ test('cotação de redução de extras separa plano, adicionais e total mensal',
   expect(purchases).toEqual([]);
 
   await preview.getByRole('button', { name: 'Confirmar redução' }).click();
-  await expect(page.getByText(/Redução agendada para/)).toBeVisible();
+  const scheduled = page.locator('.scheduled-change');
+  await expect(scheduled.getByText(/Redução agendada para/)).toBeVisible();
+  await expect(scheduled.locator('time')).toHaveAttribute('datetime', '2027-01-03T17:30:00Z');
+  await expect(scheduled.getByRole('listitem')).toHaveText('Assentos extras −1');
   await expect(page.getByText(/105,70.*mês/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Cancelar redução', exact: true }).click();

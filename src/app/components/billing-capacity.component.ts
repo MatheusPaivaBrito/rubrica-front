@@ -156,10 +156,17 @@ const COPY = {
         @if (current.scheduled_reduction_at) {
           <div class="scheduled-change">
             <div role="status">
-              <strong>{{ reductionCopy().scheduled }} {{ date(current.scheduled_reduction_at) }}</strong>
-              <ul>
-                @if (current.scheduled_seat_reduction) { <li>{{ copy().seat }} −{{ current.scheduled_seat_reduction }}</li> }
-                @if (current.scheduled_document_reduction) { <li>{{ copy().document }} −{{ current.scheduled_document_reduction }}</li> }
+              <div class="reduction-date">
+                <i class="bi bi-calendar-event" aria-hidden="true"></i>
+                <span>{{ reductionCopy().scheduled }} <time [attr.datetime]="current.scheduled_reduction_at">{{ date(current.scheduled_reduction_at) }}</time></span>
+              </div>
+              <ul class="reduction-tags">
+                @if (current.scheduled_seat_reduction) {
+                  <li>{{ copy().seat }} <strong>−{{ current.scheduled_seat_reduction }}</strong></li>
+                }
+                @if (current.scheduled_document_reduction) {
+                  <li>{{ copy().document }} <strong>−{{ current.scheduled_document_reduction }}</strong></li>
+                }
               </ul>
             </div>
             @if (current.can_reduce) {
@@ -260,6 +267,13 @@ const COPY = {
     .card-portal-link { color: #fff; text-decoration: none; }
     .payment-link:hover { text-decoration: underline; }
     .payment-link:disabled { cursor: not-allowed; opacity: .55; }
+    .scheduled-change { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1rem; margin-top: .85rem; padding: .85rem; border: 1px solid #f1dfae; border-radius: .65rem; background: #fffaf0; color: #663f0e; }
+    .reduction-date { display: flex; align-items: baseline; gap: .45rem; font-size: .9rem; }
+    .reduction-date time { font-weight: 750; }
+    .reduction-tags { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: .55rem 0 0; padding: 0; }
+    .reduction-tags:empty { display: none; }
+    .reduction-tags li { display: inline-flex; align-items: baseline; gap: .35rem; background: #ffedb0; border-radius: 999px; padding: .22rem .6rem; font-size: .85rem; }
+    .reduction-tags strong { font-variant-numeric: tabular-nums; }
     .breakdown { margin: 0; display: grid; gap: .4rem; }
     .breakdown div { display: flex; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
     .breakdown dd { margin: 0; text-align: right; white-space: nowrap; }
