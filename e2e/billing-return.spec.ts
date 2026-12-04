@@ -11,7 +11,7 @@ const activeBranches = [
 
 async function mockBilling(
   page: Page, subscribed = true, capacity = false,
-  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean } = {},
+  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; invoice?: boolean } = {},
 ) {
   const reads: string[] = [];
   const syncs: string[] = [];
@@ -95,7 +95,7 @@ async function mockBilling(
           return json({ status: 'scheduled' });
         }
         if (selection?.reduce) scheduled.delete(id);
-        return json({ status: 'applied' });
+        return json({ status: 'applied', invoice_url: options.invoice ? 'https://invoice.stripe.com/fixture-capacity' : null });
       }
       return json(base);
     }
@@ -180,7 +180,7 @@ test('admin cota somente documentos antes de confirmar e vê o preço da filial'
   await expect(page.getByText('Cobrança estimada agora')).toBeVisible();
   expect(quotes).toEqual([{ seats: 0, documents: 20, upgrade_to_team: false }]);
   expect(purchases).toEqual([]);
-  await page.getByRole('button', { name: 'Confirmar compra' }).click();
+  await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
   await expect.poll(() => purchases).toEqual([{ token: 'signed-quote' }]);
 
   const approved = page.getByRole('listitem').filter({ hasText: 'Filial aprovada' });
@@ -188,6 +188,18 @@ test('admin cota somente documentos antes de confirmar e vê o preço da filial'
   await expect(approved.getByRole('button', { name: 'Contratar no Stripe' })).toBeVisible();
   await page.getByText('Criar filial', { exact: true }).click();
   await expect(page.getByText(/49,90.*mês por filial/)).toBeVisible();
+});
+
+
+test('após cobrança automática dos adicionais, abre a fatura paga no Stripe', async ({ page }) => {
+  await mockBilling(page, true, true, { invoice: true });
+  await page.route('https://invoice.stripe.com/fixture-capacity', route => route.fulfill({ body: 'Fatura Stripe de teste' }));
+  await page.goto('/plan?tenant=branch-id');
+  await page.getByText('Gerenciar adicionais', { exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
+  await page.getByRole('button', { name: 'Ver cotação' }).click();
+  await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
+  await expect(page).toHaveURL('https://invoice.stripe.com/fixture-capacity');
 });
 
 
@@ -276,7 +288,7 @@ test('cobrança por filial separa os históricos e restringe a compra à unidade
   await workspaceA.getByText('Gerenciar adicionais', { exact: true }).click();
   await workspaceA.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
   await workspaceA.getByRole('button', { name: 'Ver cotação' }).click();
-  await workspaceA.getByRole('button', { name: 'Confirmar compra' }).click();
+  await workspaceA.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
   await expect.poll(() => capacityWrites).toEqual(['/billing/tenants/workspace-a/capacity/quote', '/billing/tenants/workspace-a/capacity/confirm']);
   expect(quotes).toEqual([{ seats: 1, documents: 0, upgrade_to_team: false }]);
 

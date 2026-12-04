@@ -32,22 +32,22 @@ interface Quote extends Capacity {
 
 const REDUCTION_COPY = {
   'pt-BR': {
-    manage: 'Gerenciar adicionais', target: 'Informe o total de extras que deseja manter, além da franquia do plano.', mixed: 'Para aumentar um extra e reduzir outro, faça uma alteração de cada vez.', locked: 'Cancele a redução agendada antes de aumentar os extras.',
+    manage: 'Gerenciar adicionais', apply: 'Confirmar alteração', target: 'Informe o total de extras que deseja manter, além da franquia do plano.', mixed: 'Para aumentar um extra e reduzir outro, faça uma alteração de cada vez.', locked: 'Cancele a redução agendada antes de aumentar os extras.',
     confirm: 'Confirmar redução', undo: 'Cancelar redução', scheduled: 'Redução agendada para', effective: 'Data da mudança',
     notice: 'A franquia atual vale até a próxima renovação.', team: 'Se o time ficar acima do novo limite, ajuste os assentos na tela Time.',
   },
   en: {
-    manage: 'Manage add-ons', target: 'Enter the total add-ons you want in addition to your plan allowance.', mixed: 'To increase one add-on and reduce another, make one change at a time.', locked: 'Cancel the scheduled reduction before increasing add-ons.',
+    manage: 'Manage add-ons', apply: 'Confirm change', target: 'Enter the total add-ons you want in addition to your plan allowance.', mixed: 'To increase one add-on and reduce another, make one change at a time.', locked: 'Cancel the scheduled reduction before increasing add-ons.',
     confirm: 'Confirm reduction', undo: 'Cancel reduction', scheduled: 'Reduction scheduled for', effective: 'Effective date',
     notice: 'Your current allowance stays in place until renewal.', team: 'If your team exceeds the new limit, adjust seats on the Team page.',
   },
   es: {
-    manage: 'Gestionar complementos', target: 'Indica el total de complementos que deseas sumar a la cuota del plan.', mixed: 'Para aumentar un complemento y reducir otro, haz un cambio a la vez.', locked: 'Cancela la reducción programada antes de aumentar los complementos.',
+    manage: 'Gestionar complementos', apply: 'Confirmar cambio', target: 'Indica el total de complementos que deseas sumar a la cuota del plan.', mixed: 'Para aumentar un complemento y reducir otro, haz un cambio a la vez.', locked: 'Cancela la reducción programada antes de aumentar los complementos.',
     confirm: 'Confirmar reducción', undo: 'Cancelar reducción', scheduled: 'Reducción prevista para', effective: 'Fecha del cambio',
     notice: 'La cuota actual se mantiene hasta la próxima renovación.', team: 'Si tu equipo supera el nuevo límite, ajusta los asientos en la página Equipo.',
   },
   'ja-JP': {
-    manage: '追加分を管理', target: 'プランの利用枠に加える追加分の合計を入力してください。', mixed: '一方を増やしてもう一方を減らす場合は、変更を一つずつ行ってください。', locked: '追加分を増やすには、予定されている削減を取り消してください。',
+    manage: '追加分を管理', apply: '変更を確定', target: 'プランの利用枠に加える追加分の合計を入力してください。', mixed: '一方を増やしてもう一方を減らす場合は、変更を一つずつ行ってください。', locked: '追加分を増やすには、予定されている削減を取り消してください。',
     confirm: '削減を確定', undo: '削減を取り消す', scheduled: '削減予定日', effective: '変更日',
     notice: '現在の利用枠は次回更新まで維持されます。', team: 'チームが新しい上限を超える場合は、チーム画面でシートを調整してください。',
   },
@@ -55,22 +55,22 @@ const REDUCTION_COPY = {
 
 const COPY = {
   'pt-BR': { title: 'Assentos e documentos extras', activation: 'Ative uma assinatura mensal deste workspace no Stripe para comprar adicionais.', activate: 'Ativar assinatura de teste', plan: 'Plano base', seat: 'Assentos extras', document: 'Documentos extras', total: 'Subtotal da assinatura', month: '/ mês', year: '/ ano',
-    quote: 'Ver cotação', confirm: 'Confirmar compra', now: 'Cobrança estimada agora',
+    quote: 'Ver cotação', confirm: 'Confirmar cobrança agora', now: 'Cobrança estimada agora',
     seatsAfter: 'Total de assentos', documentsAfter: 'Franquia de documentos', upgrade: 'Cotar troca para Equipe', upgradeConfirm: 'Confirmar troca para Equipe',
     alternative: 'Equipe sai por', saving: 'Economia mensal', keeping: 'com os extras já contratados', annual: 'Adicionais disponíveis para contratos mensais.',
     payInvoice: 'Abrir fatura no Stripe', pending: 'Aguardando confirmação do pagamento.', unavailable: 'Valores da assinatura indisponíveis no momento.' },
   en: { title: 'Extra seats and documents', activation: 'Activate a monthly Stripe subscription for this workspace to purchase add-ons.', activate: 'Activate test subscription', plan: 'Base plan', seat: 'Extra seats', document: 'Extra documents', total: 'Subscription subtotal', month: '/ month', year: '/ year',
-    quote: 'Get quote', confirm: 'Confirm purchase', now: 'Estimated charge now',
+    quote: 'Get quote', confirm: 'Confirm charge now', now: 'Estimated charge now',
     seatsAfter: 'Total seats', documentsAfter: 'Document allowance', upgrade: 'Get Team upgrade quote', upgradeConfirm: 'Confirm Team upgrade',
     alternative: 'Team costs', saving: 'Monthly savings', keeping: 'with your existing add-ons', annual: 'Add-ons are available on monthly subscriptions.',
     payInvoice: 'Open Stripe invoice', pending: 'Waiting for payment confirmation.', unavailable: 'Subscription prices are temporarily unavailable.' },
   es: { title: 'Asientos y documentos extra', activation: 'Activa una suscripción mensual de este espacio en Stripe para comprar complementos.', activate: 'Activar suscripción de prueba', plan: 'Plan base', seat: 'Asientos extra', document: 'Documentos extra', total: 'Subtotal de la suscripción', month: '/ mes', year: '/ año',
-    quote: 'Ver cotización', confirm: 'Confirmar compra', now: 'Cobro estimado ahora',
+    quote: 'Ver cotización', confirm: 'Confirmar cobro ahora', now: 'Cobro estimado ahora',
     seatsAfter: 'Total de asientos', documentsAfter: 'Cuota de documentos', upgrade: 'Cotizar cambio a Equipo', upgradeConfirm: 'Confirmar cambio a Equipo',
     alternative: 'Equipo cuesta', saving: 'Ahorro mensual', keeping: 'con los complementos actuales', annual: 'Complementos disponibles en suscripciones mensuales.',
     payInvoice: 'Abrir factura en Stripe', pending: 'A la espera de la confirmación del pago.', unavailable: 'Los precios de la suscripción no están disponibles.' },
   'ja-JP': { title: '追加シートと書類', activation: '追加購入には、このワークスペースの月額契約をStripeで有効にしてください。', activate: 'テスト契約を有効にする', plan: '基本プラン', seat: '追加シート', document: '追加書類', total: '契約の小計', month: '/ 月', year: '/ 年',
-    quote: '見積もりを表示', confirm: '購入を確定', now: '今回の請求見込み',
+    quote: '見積もりを表示', confirm: '今すぐ支払いを確定', now: '今回の請求見込み',
     seatsAfter: '合計シート数', documentsAfter: '書類の利用枠', upgrade: 'チームへの変更を見積もる', upgradeConfirm: 'チームへの変更を確定',
     alternative: 'チームの料金', saving: '月額の節約額', keeping: '現在の追加分を含む', annual: '追加購入は月払いの契約で利用できます。',
     payInvoice: 'Stripeの請求書を開く', pending: '支払いの確認を待っています。', unavailable: '契約料金を取得できません。' },
@@ -299,7 +299,8 @@ export class BillingCapacityComponent {
       const reducesDocuments = (this.quoteLine(preview, 'document')?.quantity ?? 0) < this.units('document');
       return reducesSeats || reducesDocuments ? this.reductionCopy().confirm : this.reductionCopy().undo;
     }
-    return this.quotedUpgrade() ? this.copy().upgradeConfirm : this.copy().confirm;
+    if (this.quotedUpgrade()) return this.copy().upgradeConfirm;
+    return preview.estimated_proration_minor > 0 ? this.copy().confirm : this.reductionCopy().apply;
   }
   money(amount: number, currency: string): string {
     return new Intl.NumberFormat(this.i18n.locale(), { style: 'currency', currency }).format(amount / (currency === 'JPY' ? 1 : 100));
@@ -376,7 +377,7 @@ export class BillingCapacityComponent {
       if (!this.isCurrentWorkspace(id, workspaceVersion)) return;
       this.clearQuote();
       this.opened.set(false);
-      if (result.status === 'pending_payment' && result.invoice_url) {
+      if (result.status !== 'scheduled' && result.invoice_url) {
         window.location.assign(result.invoice_url);
         return;
       }
