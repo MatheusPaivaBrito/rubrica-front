@@ -145,7 +145,7 @@ interface BranchReview {
                         [checked]="selected().has(member.id)" [disabled]="disabled(member)" (change)="toggle(member.id)" />
                       {{ seatLabel() }}
                     </label>
-                    @if (state.can_manage && member.id !== state.current_member_id) {
+                    @if (state.can_manage && (member.id !== state.current_member_id || tenant()?.kind === 'business')) {
                       <button type="button" class="button secondary team-manage"
                         aria-haspopup="dialog"
                         (click)="openPermissions(member.id)">
@@ -251,7 +251,7 @@ interface BranchReview {
                       <div class="form-field"><span class="field-label">{{ i18n.text('profile') }}</span>
                         <small class="muted">{{ permissionHelp('role') }}</small>
                         <app-rubrica-select [ariaLabel]="i18n.text('profile') + ' · ' + member.auth_user_id"
-                          [disabled]="saving()" [value]="draftRole()" [options]="workspaceRoleOptions(member)" (valueChange)="setDraftRole($event)" />
+                          [disabled]="saving() || member.id === team()?.current_member_id" [value]="draftRole()" [options]="workspaceRoleOptions(member)" (valueChange)="setDraftRole($event)" />
                       </div>
                       <div class="form-field"><span class="field-label">{{ documentScopeLabel() }}</span>
                         <small class="muted">{{ permissionHelp('files') }}</small>
@@ -265,12 +265,25 @@ interface BranchReview {
                       @if (draftRole() === 'admin' && member.role !== 'admin') {
                         <p class="notice warning">{{ administratorAccessNotice() }}</p>
                       }
-                      @if (draftRole() !== 'admin' && tenant()?.kind === 'business') {
-                          <label class="team-seat-option team-company-option">
-                            <input class="team-checkbox" type="checkbox" [checked]="draftCompanyOnly()" [disabled]="saving()"
-                              (change)="setDraftCompanyOnly($event)" />
-                            {{ companyOnlyLabel() }}
-                          </label><small class="muted">{{ permissionHelp('sign') }}</small>
+                      @if (tenant()?.kind === 'business') {
+                        <label class="team-seat-option team-company-option">
+                          <input class="team-checkbox" type="checkbox" [checked]="!draftCompanyOnly()" [disabled]="saving()"
+                            (change)="setDraftCompanyOnly($event)" />
+                          {{ memberQuotaCopy().personal }}
+                        </label><small class="muted">{{ memberQuotaCopy().personalHelp }}</small>
+                        <label class="form-field">
+                          <span class="field-label">{{ memberQuotaCopy().limit }}</span>
+                          <input type="number" min="0" max="1000000" step="1" [disabled]="saving()"
+                            [ngModel]="draftDocumentLimit()" (ngModelChange)="draftDocumentLimit.set($event); permissionsSaved.set(false)" />
+                          <small class="muted">{{ memberQuotaCopy().limitHelp }}</small>
+                        </label>
+                        @if (draftRole() !== 'admin') {
+                          <label class="team-seat-option">
+                            <input class="team-checkbox" type="checkbox" [checked]="draftShowWorkspaceQuota()" [disabled]="saving()"
+                              (change)="setDraftShowWorkspaceQuota($event)" />
+                            {{ memberQuotaCopy().visible }}
+                          </label>
+                        }
                       }
                       @if (tenant()?.kind === 'business' && (draftRole() === 'member' || (draftRole() === 'auditor' && team()?.organization_root === false))) {
                         <fieldset class="team-stamp-permissions" [disabled]="saving()">
@@ -323,7 +336,7 @@ interface BranchReview {
         @if (permissionsSaved()) { <p class="notice permission-feedback" role="status">{{ roleUpdatedLabel() }}</p> }
         <footer class="modal-footer">
           <button type="button" class="button secondary" [disabled]="saving()" (click)="permissionsDialog.close()">{{ i18n.text('close') }}</button>
-          <button type="button" class="button" [disabled]="saving() || !permissionsDirty(member)" (click)="savePermissions(member)">{{ savePermissionsLabel() }}</button>
+          <button type="button" class="button" [disabled]="saving() || !quotaValid() || !permissionsDirty(member)" (click)="savePermissions(member)">{{ savePermissionsLabel() }}</button>
         </footer>
       }
     </dialog>
@@ -354,7 +367,9 @@ export class TeamPageComponent implements OnInit {
   readonly permissionMember = computed(() => this.team()?.members.find(member => member.id === this.expandedMember()));
   readonly draftRole = signal<TenantMember['role']>('member');
   readonly draftScope = signal<DocumentScope | 'legacy'>('own');
-  readonly draftCompanyOnly = signal(false);
+  readonly draftCompanyOnly = signal(true);
+  readonly draftDocumentLimit = signal<number | null>(null);
+  readonly draftShowWorkspaceQuota = signal(false);
   readonly draftStampAccess = signal<StampAccess>('placement');
   readonly draftRequestLogo = signal(false);
   readonly draftBranchLogo = signal(false);
@@ -365,7 +380,9 @@ export class TeamPageComponent implements OnInit {
     if (!member) return;
     this.draftRole.set(member.role);
     this.draftScope.set(member.document_scope ?? 'own');
-    this.draftCompanyOnly.set(member.sign_company_only ?? false);
+    this.draftCompanyOnly.set(member.sign_company_only ?? true);
+    this.draftDocumentLimit.set(member.document_limit ?? null);
+    this.draftShowWorkspaceQuota.set(member.show_workspace_quota ?? false);
     this.draftStampAccess.set(member.stamp_access ?? 'placement');
     this.draftRequestLogo.set(member.edit_request_logo ?? false);
     this.draftBranchLogo.set(member.edit_branch_logo ?? false);
@@ -719,8 +736,24 @@ export class TeamPageComponent implements OnInit {
     this.permissionsSaved.set(false);
   }
   setDraftCompanyOnly(event: Event): void {
-    this.draftCompanyOnly.set((event.target as HTMLInputElement).checked);
+    this.draftCompanyOnly.set(!(event.target as HTMLInputElement).checked);
     this.permissionsSaved.set(false);
+  }
+  setDraftShowWorkspaceQuota(event: Event): void {
+    this.draftShowWorkspaceQuota.set((event.target as HTMLInputElement).checked);
+    this.permissionsSaved.set(false);
+  }
+  memberQuotaCopy() {
+    return {
+      'pt-BR': { personal: 'Permitir assinatura em nome próprio', personalHelp: 'A pessoa precisa ter um workspace pessoal ativo.', limit: 'Limite de documentos por ciclo', limitHelp: 'Deixe em branco para usar a franquia compartilhada. Zero bloqueia novos envios.', visible: 'Mostrar franquia total do workspace' },
+      en: { personal: 'Allow personal signatures', personalHelp: 'The person needs an active personal workspace.', limit: 'Document limit per cycle', limitHelp: 'Leave blank to use the shared allowance. Zero blocks new uploads.', visible: 'Show the total workspace allowance' },
+      es: { personal: 'Permitir firma en nombre propio', personalHelp: 'La persona necesita un espacio personal activo.', limit: 'Límite de documentos por ciclo', limitHelp: 'Deja el campo vacío para usar la cuota compartida. Cero bloquea nuevas cargas.', visible: 'Mostrar la cuota total del espacio' },
+      'ja-JP': { personal: '個人としての署名を許可', personalHelp: '有効な個人ワークスペースが必要です。', limit: '周期ごとの書類上限', limitHelp: '空欄は共有枠を使用します。0にすると新規アップロードを停止します。', visible: 'ワークスペース全体の利用枠を表示' },
+    }[this.i18n.locale()];
+  }
+  quotaValid(): boolean {
+    const limit = this.draftDocumentLimit();
+    return limit === null || (Number.isInteger(limit) && limit >= 0 && limit <= 1000000);
   }
   stampAccessLabel(): string {
     return this.local({ 'pt-BR': 'Carimbo da assinatura', en: 'Signature stamp', es: 'Sello de firma', 'ja-JP': '署名印影' });
@@ -766,8 +799,13 @@ export class TeamPageComponent implements OnInit {
     this.permissionsSaved.set(false);
   }
   permissionsDirty(member: TenantMember): boolean {
-    return this.draftRole() !== member.role || (this.draftRole() !== 'admin' && (
-      this.draftScope() !== (member.document_scope ?? 'own') || this.draftCompanyOnly() !== (member.sign_company_only ?? false) ||
+    return this.draftRole() !== member.role ||
+      (this.tenant()?.kind === 'business' && (
+        this.draftCompanyOnly() !== (member.sign_company_only ?? true) ||
+        this.draftDocumentLimit() !== (member.document_limit ?? null) ||
+        this.draftShowWorkspaceQuota() !== (member.show_workspace_quota ?? false)
+      )) || (this.draftRole() !== 'admin' && (
+      this.draftScope() !== (member.document_scope ?? 'own') ||
       this.draftStampAccess() !== (member.stamp_access ?? 'placement') || this.draftBranchLogo() !== (member.edit_branch_logo ?? false) ||
       this.draftRequestLogo() !== (member.edit_request_logo ?? false)
     ));
@@ -790,7 +828,7 @@ export class TeamPageComponent implements OnInit {
   }
   async savePermissions(member: TenantMember): Promise<void> {
     const tenant = this.tenant();
-    if (!tenant || this.saving() || !this.permissionsDirty(member)) return;
+    if (!tenant || this.saving() || !this.quotaValid() || !this.permissionsDirty(member)) return;
     const role = this.draftRole();
     const scope = this.draftScope();
     const companyOnly = this.draftCompanyOnly();
@@ -804,7 +842,11 @@ export class TeamPageComponent implements OnInit {
         stamp_access: role === 'member' && tenant.kind === 'business' && this.draftStampAccess() !== (member.stamp_access ?? 'placement') ? this.draftStampAccess() : undefined,
         edit_request_logo: role === 'member' && tenant.kind === 'business' && this.draftRequestLogo() !== (member.edit_request_logo ?? false) ? this.draftRequestLogo() : undefined,
         edit_branch_logo: role !== 'admin' && tenant.kind === 'business' && this.team()?.organization_root === false && this.draftBranchLogo() !== (member.edit_branch_logo ?? false) ? this.draftBranchLogo() : undefined,
-        sign_company_only: role !== 'admin' && tenant.kind === 'business' && companyOnly !== (member.sign_company_only ?? false) ? companyOnly : undefined,
+        sign_company_only: tenant.kind === 'business' && companyOnly !== (member.sign_company_only ?? true) ? companyOnly : undefined,
+        document_quota: tenant.kind === 'business' && (
+          this.draftDocumentLimit() !== (member.document_limit ?? null) ||
+          this.draftShowWorkspaceQuota() !== (member.show_workspace_quota ?? false)
+        ) ? { limit: this.draftDocumentLimit(), show_workspace_quota: this.draftShowWorkspaceQuota() } : undefined,
       }));
       this.team.set(result);
       this.permissionsSaved.set(true);

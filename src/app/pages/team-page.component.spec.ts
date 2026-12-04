@@ -49,6 +49,9 @@ describe('saving member permissions', () => {
       draftRole: signal<TenantMember['role']>('auditor'),
       draftScope: signal<'all' | 'own'>('all'),
       draftCompanyOnly: signal(true),
+      draftDocumentLimit: signal<number | null>(null),
+      draftShowWorkspaceQuota: signal(false),
+      quotaValid: TeamPageComponent.prototype.quotaValid,
       draftStampAccess: signal<NonNullable<TenantMember["stamp_access"]>>("placement"),
       draftBranchLogo: signal(false),
       draftRequestLogo: signal(false),
@@ -85,13 +88,30 @@ describe('saving member permissions', () => {
     expect(state.selected()).toEqual(new Set(['admin']));
   });
 
-  it('omits file and signing restrictions when promoting a member to admin', async () => {
+  it('omits file scope and preserves the signing permission when promoting a member to admin', async () => {
     const { state, patch, save } = editor();
     state.draftRole.set('admin');
     await save();
     expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', {
-      role: 'admin', document_scope: undefined, sign_company_only: undefined, stamp_access: undefined, edit_branch_logo: undefined,
+      role: 'admin', document_scope: undefined, sign_company_only: true, stamp_access: undefined, edit_branch_logo: undefined,
     });
+  });
+
+  it('saves a zero upload cap and visibility independently', async () => {
+    const { state, patch, save } = editor();
+    state.draftDocumentLimit.set(0);
+    state.draftShowWorkspaceQuota.set(true);
+    await save();
+    expect(patch).toHaveBeenCalledWith('/tenants/workspace-a/team/member/role', expect.objectContaining({
+      document_quota: { limit: 0, show_workspace_quota: true },
+    }));
+  });
+
+  it('does not submit a fractional document cap', async () => {
+    const { state, patch, save } = editor();
+    state.draftDocumentLimit.set(1.5);
+    await save();
+    expect(patch).not.toHaveBeenCalled();
   });
 
   it('delegates branch logo editing independently from the auditor role', async () => {

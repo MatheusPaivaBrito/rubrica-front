@@ -67,8 +67,9 @@ import { LanguagePickerComponent } from '../components/language-picker.component
               <small>{{ i18n.text('signingAs') }}</small>
               <strong>{{ context()!.signer.name }}</strong>
               <span>{{ context()!.signer.email }}</span>
-              @if (context()!.signer.identity_document_masked) { <span><i class="bi bi-person-vcard"></i> {{ identityLabel() }}</span> }
-              @if (context()!.signer.participant_role === 'company_representative' && context()!.signer.representation_snapshot) { <span><i class="bi bi-building"></i> {{ representativeLabel() }}: {{ organizationLabel(context()!.signer.representation_snapshot!) }}</span> }
+              @if (identityLabel()) { <span><i class="bi bi-person-vcard"></i> {{ identityLabel() }}</span> }
+              @if (stampRepresentationLabel(); as company) { <span><i class="bi bi-building"></i> {{ representativeLabel() }}: {{ company }}</span> }
+              @else if (representationEligible()) { <span>{{ i18n.text('personalSigning') }}</span> }
             </section>
           }
 
@@ -88,32 +89,11 @@ import { LanguagePickerComponent } from '../components/language-picker.component
           @if (signatureMode() === 'serpro_timestamp' || signatureMode() === 'serproid') { <p class="notice">{{ timestampHelpLabel() }}</p> }
           @if (signatureMode() === 'serproid') { <p class="notice">{{ certificateHelpLabel() }}</p> }
           @if (!administrativeView() && !identityEligible()) { <p class="error">{{ identityRequiredLabel() }}</p> }
+          @if (!administrativeView() && !completed() && !representationEligible()) {
+            <p class="error">{{ representationUnavailableLabel() }}</p>
+          }
           @if (message()) { <p class="notice">{{ message() }}</p> }
 
-          @if (identifiers().length && signatureMode() !== 'serproid' && !completed() && !administrativeView()) {
-            <label>{{ i18n.text('documentType') }}
-              <select [value]="selectedIdentifier()" (change)="selectIdentifier($event)">
-                @for (item of identifiers(); track item.id) {
-                  <option [value]="item.id" [selected]="item.id === selectedIdentifier()">{{ item.issuing_country }} · {{ item.identifier_type }} {{ item.masked_display }}</option>
-                }
-              </select>
-            </label>
-          }
-          @if (!administrativeView() && !completed() && needsRepresentationChoice()) {
-            <label class="signing-summary">{{ i18n.text('signingRepresentation') }}
-              <select [value]="selectedRepresentation()" [disabled]="signing()" (change)="selectRepresentation($event)">
-                <option value="" disabled [selected]="!selectedRepresentation()">{{ i18n.text('chooseRepresentation') }}</option>
-                @if (context()?.can_sign_personally !== false) {
-                  <option value="personal" [selected]="selectedRepresentation() === 'personal'">{{ i18n.text('personalSigning') }}</option>
-                }
-                @for (company of context()?.representation_options ?? []; track company.tenant_id) {
-                  <option [value]="company.tenant_id" [selected]="selectedRepresentation() === company.tenant_id">
-                    {{ company.display_name || company.legal_name }}@if (company.registration_masked) { · {{ company.registration_masked }} }
-                  </option>
-                }
-              </select>
-            </label>
-          }
           <div class="signing-actions">
             @if (signatureMode() === 'serproid' && !administrativeView()) {
               <button class="button" [disabled]="signing() || !placement() || !serproidEligible() || !representationEligible()" (click)="sign(true)">{{ signing() ? i18n.text('signing') : certificateLabel() }}</button>
@@ -145,7 +125,6 @@ export class SigningPageComponent implements OnInit {
   readonly completed = signal(false);
   readonly signingMobileControlsOpen = signal(false);
   readonly signingPdfFitMode = signal<'page' | 'width'>('page');
-  readonly selectedRepresentation = signal('');
   readonly stampPreviewCustomization = computed(() => this.previewCustomization());
   readonly message = signal('');
   readonly error = signal('');
@@ -240,41 +219,39 @@ export class SigningPageComponent implements OnInit {
     }
   }
 
-  needsRepresentationChoice(): boolean {
-    const context = this.context();
-    return Boolean(context?.signer.allow_workspace_choice &&
-      ((context.representation_options?.length ?? 0) > 0 || context.can_sign_personally === false));
+  representationCompanyId(): string | null {
+    return this.context()?.signer.represented_tenant_id ?? null;
   }
   representationEligible(): boolean {
-    if (!this.needsRepresentationChoice()) return true;
-    const selected = this.selectedRepresentation();
     const context = this.context();
-    return selected === 'personal'
-      ? context?.can_sign_personally !== false
-      : context?.representation_options?.some(company => company.tenant_id === selected) === true;
+    return Boolean(context && (this.representationCompanyId() || context.can_sign_personally !== false));
   }
-  selectRepresentation(event: Event): void {
-    this.selectedRepresentation.set((event.target as HTMLSelectElement).value);
+  representationUnavailableLabel(): string {
+    return {
+      'pt-BR': 'A representação desta solicitação está indisponível. Fale com quem enviou o documento.',
+      en: 'The signing representation is unavailable. Contact the person who sent the document.',
+      es: 'La representación para esta firma no está disponible. Contacta a quien envió el documento.',
+      'ja-JP': 'この依頼の代理署名は利用できません。文書の送信者にお問い合わせください。',
+    }[this.i18n.locale()];
   }
   stampRepresentationLabel(): string {
     const context = this.context();
-    const selected = this.selectedRepresentation();
+    const companyId = this.representationCompanyId();
     const company = context?.signer.representation_snapshot
-      ?? context?.representation_options?.find(option => option.tenant_id === selected);
+      ?? (companyId && context?.issuer_snapshot?.tenant_id === companyId ? context.issuer_snapshot : undefined);
     return company ? this.organizationLabel(company) : '';
   }
   previewCustomization() {
     const context = this.context();
     const stamp = context?.stamp_customization;
     if (!stamp) return null;
-    const company = context?.signer.represented_tenant_id ||
-      (this.selectedRepresentation() !== 'personal' ? this.selectedRepresentation() : null);
+    const company = this.representationCompanyId();
     return company && company === context?.issuer_snapshot?.tenant_id
       ? stamp : { ...stamp, show_logo: false, logo_png_data_url: null };
   }
   async sign(useCertificate = false): Promise<void> {
     if (!this.representationEligible()) return;
-    const choice = this.selectedRepresentation();
+    const companyId = this.representationCompanyId();
     const stamp = this.placement();
     if (!stamp) {
       await this.feedback.warning(this.i18n.text('positionHelp'), this.i18n.text('positionSignature'));
@@ -306,7 +283,7 @@ export class SigningPageComponent implements OnInit {
       screen_height: window.screen?.height || null,
     };
     if (this.requiresDrawnSignature() && !this.hasDrawing) { await this.feedback.warning(this.drawnSignatureLabel()); return; }
-    const command = { represented_tenant_id: choice && choice !== 'personal' ? choice : null, identifier_id: this.selectedIdentifier() || null, consent: true, consent_version: 'rubrica-evidence-v2', stamp: { ...stamp, locale: this.i18n.locale(), timezone: dateTime.timezone() }, drawn_signature_png_data_url: this.hasDrawing ? this.signatureCanvas?.nativeElement.toDataURL('image/png') : null, client, geolocation };
+    const command = { represented_tenant_id: companyId, identifier_id: this.selectedIdentifier() || null, consent: true, consent_version: 'rubrica-evidence-v2', stamp: { ...stamp, locale: this.i18n.locale(), timezone: dateTime.timezone() }, drawn_signature_png_data_url: this.hasDrawing ? this.signatureCanvas?.nativeElement.toDataURL('image/png') : null, client, geolocation };
     if (useCertificate && !this.serproidSimulated()) {
       this.signing.set(true);
       try {
@@ -339,7 +316,6 @@ export class SigningPageComponent implements OnInit {
     return this.i18n.formatDate(value);
   }
 
-  selectIdentifier(event: Event): void { this.selectedIdentifier.set((event.target as HTMLSelectElement).value); }
   identityLabel(): string { const selected = this.identifiers().find(item => item.id === this.selectedIdentifier()); if (selected && !this.completed()) return `${selected.issuing_country} · ${selected.identifier_type} ${selected.masked_display}`; const signer = this.context()?.signer; if (!signer?.identity_document_masked) return ''; const type = (signer.identity_document_type ?? '').replace('BR_', '').replace('PT_', '').replaceAll('_', ' '); const country = this.alpha3Country(signer.identity_document_country); return [country, `${type} ${signer.identity_document_masked}`.trim()].filter(Boolean).join(' · '); }
   organizationLabel(snapshot: NonNullable<Signer['representation_snapshot']>): string { return [snapshot.legal_name || snapshot.name, snapshot.registration_masked].filter(Boolean).join(' · '); }
   representativeLabel(): string { return ({ 'pt-BR':'Representando', en:'Representing', es:'En representación de', 'ja-JP':'代表する会社' } as Record<string, string>)[this.i18n.locale()]; }
@@ -385,8 +361,8 @@ export class SigningPageComponent implements OnInit {
   identityEligible(): boolean {
     const selected = this.identifiers().find(item => item.id === this.selectedIdentifier());
     const type = selected?.identifier_type ?? this.context()?.signer.identity_document_type;
-    const company = this.context()?.signer.represented_tenant_id || this.selectedRepresentation?.();
-    if (type === 'BR_CNPJ' && (!company || company === 'personal')) return false;
+    const company = type === 'BR_CNPJ' ? this.representationCompanyId() : null;
+    if (type === 'BR_CNPJ' && !company) return false;
     return this.signatureMode() === 'evidence' ? Boolean(type) : ['BR_CPF', 'BR_CNPJ'].includes(type ?? '');
   }
   identityRequiredLabel(): string {
@@ -457,17 +433,15 @@ export class SigningPageComponent implements OnInit {
 
   private async refreshRepresentationAfterDenial(error: unknown): Promise<void> {
     if ((error as { error?: { code?: string } } | null)?.error?.code !== 'representation_unavailable') return;
-    this.selectedRepresentation.set('');
     try {
       this.applyContext(await firstValueFrom(this.api.get<SigningContext>(`/signing/links/${this.token}`)));
     } catch {
-      // Keep confirmation disabled until the signatory selects an available representation.
+      // Keep the existing context if the link cannot be refreshed.
     }
   }
 
   private applyContext(context: SigningContext): void {
     this.context.set(context);
-    if (!this.representationEligible()) this.selectedRepresentation.set('');
     const stampAlreadyRendered = context.request.signed_count > 0 && context.signer.status === 'signed';
     this.placement.set(stampAlreadyRendered ? null : (context.stamp_positions?.[0] || context.stamp));
     this.completed.set(context.viewer_mode === 'administrator' || ['signed', 'declined'].includes(context.signer.status));

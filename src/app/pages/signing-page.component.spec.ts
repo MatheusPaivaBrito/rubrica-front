@@ -50,34 +50,41 @@ describe('signing identity selection', () => {
   });
 });
 
-describe('company representation', () => {
-  const state = (selected: string, canSignPersonally = true) => Object.assign(
+describe('representation fixed for signing', () => {
+  const state = (fixed: string | null, canSignPersonally = true, options = ['issuer', 'other']) => Object.assign(
     Object.create(SigningPageComponent.prototype) as SigningPageComponent,
     {
-      selectedRepresentation: () => selected,
       context: () => ({
-        signer: { allow_workspace_choice: true },
+        signer: { allow_workspace_choice: true, represented_tenant_id: fixed },
         can_sign_personally: canSignPersonally,
-        representation_options: [{ tenant_id: 'issuer' }, { tenant_id: 'other' }],
+        representation_options: options.map(tenant_id => ({ tenant_id })),
         issuer_snapshot: { tenant_id: 'issuer' },
         stamp_customization: { show_logo: true, logo_png_data_url: 'issuer-logo' },
       }),
     },
   );
 
-  it.each([
-    ['', true, false],
-    ['personal', true, true],
-    ['personal', false, false],
-    ['other', false, true],
-    ['unavailable', true, false],
-  ] as const)('checks the explicit choice %j against the invitation', (choice, personal, expected) => {
-    expect(state(choice, personal).representationEligible()).toBe(expected);
+  it('keeps the company assigned by the emitter even with other memberships', () => {
+    expect(state('other').representationCompanyId()).toBe('other');
+    expect(state('other').previewCustomization()?.logo_png_data_url).toBeNull();
+    expect(state('issuer').previewCustomization()?.show_logo).toBe(true);
   });
 
-  it('uses the issuer logo only when signing for the issuer', () => {
-    expect(state('issuer').previewCustomization()?.show_logo).toBe(true);
-    expect(state('other').previewCustomization()?.logo_png_data_url).toBeNull();
-    expect(state('personal').previewCustomization()?.logo_png_data_url).toBeNull();
+  it('keeps an older personal invitation personal when a company is optional', () => {
+    expect(state(null).representationCompanyId()).toBeNull();
+    expect(state(null).representationEligible()).toBe(true);
+  });
+
+  it('requires a fixed company for an older company-only link', () => {
+    expect(state(null, false).representationCompanyId()).toBeNull();
+    expect(state(null, false).representationEligible()).toBe(false);
+  });
+
+  it.each([[[]], [['other']]])('does not sign a company-only invitation without the issuer (%j)', available => {
+    expect(state(null, false, available).representationEligible()).toBe(false);
+  });
+
+  it('uses no company logo for a personal signature', () => {
+    expect(state(null).previewCustomization()?.logo_png_data_url).toBeNull();
   });
 });

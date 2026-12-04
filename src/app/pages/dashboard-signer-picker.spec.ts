@@ -118,7 +118,7 @@ describe('seleção de signatários no dashboard', () => {
     await component.addSigner(false, representative);
     expect(post).toHaveBeenCalledWith('/signature-requests/draft/signers', expect.objectContaining({
       email: representative.email, participant_role: 'company_representative',
-      represented_tenant_id: representative.tenant_id, representative_member_id: representative.member_id, allow_workspace_choice: true,
+      represented_tenant_id: representative.tenant_id, representative_member_id: representative.member_id,
     }));
   });
 
@@ -126,7 +126,7 @@ describe('seleção de signatários no dashboard', () => {
     const { component, post } = fixture();
     await component.addSigner(false, external);
     expect(post).toHaveBeenCalledWith('/signature-requests/draft/signers', expect.objectContaining({
-      ...external, participant_role: 'external_signer', represented_tenant_id: null, representative_member_id: null, allow_workspace_choice: true,
+      ...external, participant_role: 'external_signer', represented_tenant_id: null, representative_member_id: null,
     }));
   });
 });

@@ -84,7 +84,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   const mobileSummary = page.locator('.request-mobile-summary:visible');
   if (await mobileSummary.count()) await mobileSummary.click();
   await page.getByRole('button', { name: /detalhes/i }).click();
-  for (const section of ['Eu mesmo', 'Convidar novamente', 'Pessoa nova', 'Pessoas do workspace']) {
+  for (const section of ['Eu mesmo', 'Pessoa física', 'Nova pessoa física', 'Representantes do workspace']) {
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
   }
   await expect(page.getByRole('searchbox', { name: 'Nome ou e-mail' })).toHaveCount(2);
@@ -95,7 +95,7 @@ test('configura posições, replica páginas e salva o padrão empresarial', asy
   await expect(languageMenu).toHaveCSS('position', 'static');
   await languageMenu.getByRole('menuitem', { name: 'English' }).click();
   await expect(language.locator('summary')).toContainText('English');
-  await expect(page.getByRole('heading', { name: 'Pessoa nova' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nova pessoa física' })).toBeVisible();
 
   const mode = page.locator('.signer-actions app-rubrica-select');
   await mode.locator('summary').click();

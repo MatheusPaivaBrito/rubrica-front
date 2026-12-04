@@ -127,12 +127,7 @@ test('exibe arquivo no painel e na assinatura sem leitor nativo', async ({ page 
   const mobileSigning = page.locator('.signing-mobile-menu:visible');
   if (await mobileSigning.count()) await mobileSigning.click();
   const sign = page.locator('.signing-actions .button').first();
-  await expect(sign).toBeDisabled();
-  const representation = page.locator('select').filter({ has: page.getByRole('option', { name: /Filial Norte/u }) });
-  await expect(representation.locator('option')).toHaveCount(4);
-  await representation.selectOption('branch-south');
-  await expect(sign).toBeEnabled();
-  await representation.selectOption('personal');
+  await expect(page.locator('.signing-summary select')).toHaveCount(0);
   await expect(sign).toBeEnabled();
   await expect.poll(() => page.evaluate(() => typeof Promise.withResolvers)).toBe('function');
   await expect.poll(() => page.evaluate(() => typeof AbortSignal.any)).toBe('function');

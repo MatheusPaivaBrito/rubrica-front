@@ -28,7 +28,14 @@ export interface SuspendedTenantAccess { tenant_id: string; tenant_name: string;
 export interface TenantAccessState { active_tenant_count: number; suspended_tenants: SuspendedTenantAccess[]; can_create_personal_tenant: boolean; }
 export type DocumentScope = 'own' | 'all' | 'since_joined';
 export type StampAccess = 'default' | 'placement' | 'configure';
-export interface TenantMember { id: string; auth_user_id: string; role: 'admin' | 'member' | 'auditor'; status: string; joined_at?: string | null; document_scope?: DocumentScope | 'legacy'; sign_company_only?: boolean; stamp_access?: StampAccess; edit_branch_logo?: boolean; edit_request_logo?: boolean; }
+export interface TenantMember { id: string; auth_user_id: string; role: 'admin' | 'member' | 'auditor'; status: string; joined_at?: string | null; document_scope?: DocumentScope | 'legacy'; sign_company_only?: boolean; document_limit?: number | null; show_workspace_quota?: boolean; stamp_access?: StampAccess; edit_branch_logo?: boolean; edit_request_logo?: boolean; }
+export interface MemberDocumentAllowance {
+  used: number;
+  limit: number | null;
+  workspace_used: number | null;
+  workspace_limit: number | null;
+  workspace_exhausted: boolean;
+}
 export interface BillingAccount {
   id: string;
   tenant_id: string;

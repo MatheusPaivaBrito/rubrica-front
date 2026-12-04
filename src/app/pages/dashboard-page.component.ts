@@ -25,6 +25,7 @@ import { FeedbackService } from '../core/feedback.service';
 import {
   TenantTeam,
   BillingAccount,
+  MemberDocumentAllowance,
   DocumentItem,
   SignatureEvidence,
   SignatureMode,
@@ -91,6 +92,7 @@ interface StampCapabilities {
 }
 
 interface SignerRepresentative {
+  can_sign_personally?: boolean;
   member_id: string;
   tenant_id: string;
   email: string;
@@ -151,6 +153,19 @@ interface SignerRepresentative {
                 ><strong>{{ totalSignaturesCount() }}</strong
                 ><small>{{ i18n.text('signaturesLabel') }}</small>
               </article>
+              @if (memberAllowance(); as allowance) {
+                <article class="stat-card">
+                  <span>{{ memberAllowanceLabel('mine') }}</span>
+                  <strong>{{ allowance.used }}@if (allowance.limit !== null) { / {{ allowance.limit }} }</strong>
+                  @if (allowance.workspace_exhausted) { <small>{{ memberAllowanceLabel('exhausted') }}</small> }
+                </article>
+                @if (!isAdmin() && allowance.workspace_limit !== null) {
+                  <article class="stat-card">
+                    <span>{{ memberAllowanceLabel('workspace') }}</span>
+                    <strong>{{ allowance.workspace_used }} / {{ allowance.workspace_limit }}</strong>
+                  </article>
+                }
+              }
               @if (isAdmin() && selectedTenant(); as tenant) {
                 <article class="stat-card">
                   <span class="stat-label"
@@ -714,6 +729,9 @@ interface SignerRepresentative {
                 <div>
                   <p class="eyebrow">{{ i18n.text('newFile') }}</p>
                   <h2>{{ i18n.text('uploadDocument') }}</h2>
+                  @if (selectedTenant(); as destination) {
+                    <p class="muted">{{ uploadDestinationText(destination) }}</p>
+                  }
                 </div>
                 <button
                   class="modal-close"
@@ -724,9 +742,6 @@ interface SignerRepresentative {
                 </button>
               </header>
               <form class="modal-body form" (ngSubmit)="upload()">
-                @if (selectedTenant(); as destination) {
-                  <p class="notice">{{ uploadDestinationText(destination) }}</p>
-                }
                 <label
                   >{{ i18n.text('title') }}
                   <input name="title" [(ngModel)]="title" required /></label
@@ -802,7 +817,7 @@ interface SignerRepresentative {
         @if (requestModalOpen() && selectedRequest()) {
           <div class="modal-backdrop request-details-backdrop" (click)="closeRequestModal()">
             <section
-              class="app-modal wide request-details-modal"
+              class="app-modal wide modal-scroll-body request-details-modal"
               (click)="$event.stopPropagation()"
             >
               <header class="modal-header">
@@ -972,7 +987,7 @@ interface SignerRepresentative {
                             <h4><i class="bi bi-person-check" aria-hidden="true"></i>{{ myselfLabel() }}</h4>
                             <button type="button" class="button secondary"
                               [disabled]="submitting() || selfAlreadyAdded()" (click)="addSigner(true)">
-                              {{ selfAlreadyAdded() ? selfAlreadyAddedLabel() : i18n.text('add') }}
+                              {{ selfAlreadyAdded() ? selfAlreadyAddedLabel() : (selectedTenant()?.kind === 'business' ? companyRepresentativeLabel() : i18n.text('add')) }}
                             </button>
                           </section>
                         }
@@ -984,7 +999,7 @@ interface SignerRepresentative {
                           </label>
                           <div class="signer-picker-options">
                               @for (contact of filteredContacts(); track contact.email) {
-                                <button type="button" [disabled]="submitting()" (click)="addSigner(false, contact)">
+                                <button type="button" [disabled]="submitting()" (click)="addSigner(false, contact, isWorkspacePersonalSigner(contact.email))">
                                   <strong>{{ contact.name }}</strong>
                                   <span>{{ contact.email }}</span><i class="bi bi-plus-lg" aria-hidden="true"></i>
                                 </button>
@@ -1404,6 +1419,18 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   private contactSearchTimer?: ReturnType<typeof setTimeout>;
   readonly stampCapabilities = signal<StampCapabilities | null>(null);
   readonly tenants = signal<TenantItem[]>([]);
+  private readonly documentAllowances = signal<Record<string, MemberDocumentAllowance>>({});
+  memberAllowance(): MemberDocumentAllowance | undefined {
+    return this.documentAllowances()[this.tenantId];
+  }
+  memberAllowanceLabel(key: 'mine' | 'workspace' | 'exhausted'): string {
+    return ({
+      'pt-BR': { mine: 'Meu uso de documentos', workspace: 'Franquia do workspace', exhausted: 'A franquia do workspace foi atingida.' },
+      en: { mine: 'My document usage', workspace: 'Workspace allowance', exhausted: 'The workspace allowance has been reached.' },
+      es: { mine: 'Mi uso de documentos', workspace: 'Cuota del espacio', exhausted: 'Se alcanzó la cuota del espacio.' },
+      'ja-JP': { mine: '自分の書類の利用状況', workspace: 'ワークスペースの利用枠', exhausted: 'ワークスペースの上限に達しました。' },
+    })[this.i18n.locale()][key];
+  }
   readonly billingAccounts = signal<Record<string, BillingAccount>>({});
   readonly selectedDocument = signal<DocumentItem | null>(null);
   readonly selectedRequest = signal<SignatureRequest | null>(null);
@@ -1771,7 +1798,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     const alreadyAdded = new Set(this.signers().map(signer => signer.email.toLowerCase()));
     const matches = this.contactMatches();
     const contacts = matches?.query === this.contactSearch().trim() ? matches.contacts : this.signerContacts();
-    return contacts.filter(contact =>
+    const people = new Map(contacts.map(contact => [contact.email.toLowerCase(), contact]));
+    for (const member of this.signerRepresentatives?.() ?? []) {
+      const email = member.email.toLowerCase();
+      if (member.can_sign_personally) people.set(email, { name: member.name, email });
+      else people.delete(email);
+    }
+    return [...people.values()].filter(contact =>
       !alreadyAdded.has(contact.email.toLowerCase()) && this.matchesSignerSearch(contact.name, contact.email),
     );
   }
@@ -1870,6 +1903,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       es: 'Ya estás en esta solicitud', 'ja-JP': 'この依頼に追加済みです',
     });
   }
+  isWorkspacePersonalSigner(email: string): boolean {
+    return this.signerRepresentatives().some(member => member.can_sign_personally && member.email.toLowerCase() === email.toLowerCase());
+  }
   filteredRepresentatives(): SignerRepresentative[] {
     const alreadyAdded = new Set(this.signers().map(signer => signer.email.toLowerCase()));
     return this.signerRepresentatives().filter(item =>
@@ -1879,11 +1915,11 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   signerSectionLabel(section: 'known' | 'new' | 'workspace'): string {
     if (section === 'workspace') {
-      return this.localized({ 'pt-BR': 'Pessoas do workspace', en: 'Workspace members', es: 'Personas del espacio', 'ja-JP': 'ワークスペースのメンバー' });
+      return this.localized({ 'pt-BR': 'Representantes do workspace', en: 'Workspace representatives', es: 'Representantes del espacio', 'ja-JP': 'ワークスペースの代表者' });
     }
     return section === 'known'
-      ? this.localized({ 'pt-BR': 'Convidar novamente', en: 'Invite again', es: 'Volver a invitar', 'ja-JP': '再招待' })
-      : this.localized({ 'pt-BR': 'Pessoa nova', en: 'New person', es: 'Persona nueva', 'ja-JP': '新しい署名者' });
+      ? this.localized({ 'pt-BR': 'Pessoa física', en: 'Personal signature', es: 'Persona física', 'ja-JP': '個人として署名' })
+      : this.localized({ 'pt-BR': 'Nova pessoa física', en: 'New personal signer', es: 'Nueva persona física', 'ja-JP': '新しい個人署名者' });
   }
   private localized(values: Record<Locale, string>): string {
     return values[this.i18n.locale()];
@@ -2304,7 +2340,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       ? 'A rodada expirada e suas assinaturas permanecerão imutáveis. Uma nova rodada em rascunho será criada.'
       : 'The expired round and its signatures remain immutable. A new draft round will be created.';
   }
-  async addSigner(self = false, person?: SignerContact | SignerRepresentative): Promise<void> {
+  async addSigner(self = false, person?: SignerContact | SignerRepresentative, personal = false): Promise<void> {
     const request = this.selectedRequest();
     const candidate = person ?? { name: this.signerName, email: this.signerEmail };
     if (!request || this.submitting() || (self
@@ -2320,10 +2356,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           name: candidate.name.trim(),
           email: candidate.email.trim().toLowerCase(),
           preferred_locale: this.signerLocale,
-          participant_role: representative ? 'company_representative' : 'external_signer',
+          participant_role: representative ? 'company_representative' : personal ? 'personal_signer' : 'external_signer',
           represented_tenant_id: representative?.tenant_id ?? null,
           representative_member_id: representative?.member_id ?? null,
-          allow_workspace_choice: true,
         }),
       );
       if (!this.isCurrentRequestDetails(request.id, run)) return;
@@ -2641,7 +2676,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
   stampSignatureModeOptions(current?: SignatureMode): RubricaSelectOption[] {
     const available = this.stampCapabilities()?.signature_modes
-      ?? (this.isAdmin() ? ['evidence', 'serpro_timestamp', 'serproid'] : ['serpro_timestamp', 'serproid']);
+      ?? [];
     const modes: SignatureMode[] = ['evidence', 'serpro_timestamp', 'serproid'];
     return modes.filter(mode => mode === current || available.includes(mode)).map(mode => ({
       value: mode,
@@ -2650,7 +2685,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     }));
   }
   async changeSignerSignatureMode(signer: Signer, value: string): Promise<void> {
-    if (value !== 'serpro_timestamp' && value !== 'serproid' && !(value === 'evidence' && this.isAdmin())) return;
+    if (value !== 'serpro_timestamp' && value !== 'serproid' && value !== 'evidence') return;
     const request = this.selectedRequest();
     if (!request || !this.canEditDraft() || signer.signature_mode === value
       || !this.stampSignatureModeOptions(signer.signature_mode).some(option => option.value === value && !option.disabled)) return;
@@ -3040,7 +3075,16 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     );
     if (this.isCurrentRequestDetails(requestId, run)) this.signerContacts.set(contacts);
   }
+  private async loadMemberAllowance(tenantId: string): Promise<void> {
+    try {
+      const allowance = await firstValueFrom(this.api.get<MemberDocumentAllowance>(`/billing/tenants/${tenantId}/document-allowance`));
+      if (this.tenantId === tenantId) this.documentAllowances.set({ [tenantId]: allowance });
+    } catch {
+      if (this.tenantId === tenantId) this.documentAllowances.set({});
+    }
+  }
   private async loadBilling(tenant: TenantItem): Promise<void> {
+    if (tenant.kind === 'business') void this.loadMemberAllowance(tenant.id);
     if (tenant.role !== 'admin') return;
     try {
       const account = await firstValueFrom(

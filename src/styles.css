@@ -1,4 +1,5 @@
 @import "@fontsource-variable/noto-sans-jp";
+@import "./modal.css";
 
 :root {
   color: #18212f;
@@ -397,7 +398,6 @@ input:focus, select:focus { outline: 3px solid rgba(168, 32, 53, .16); border-co
 .autocomplete-menu strong, .autocomplete-menu small { display: block; }
 .autocomplete-menu p { margin: 0; padding: .8rem; color: #667085; }
 .selected-option { margin: 0; padding: .55rem .7rem; border-radius: 8px; color: #8f1d2c; background: #fff5f3; }
-.modal-backdrop { position: fixed; z-index: 1000; top: var(--rubrica-modal-top, 0); right: 0; bottom: auto; left: 0; display: grid; place-items: center; width: 100%; height: var(--rubrica-modal-height, 100dvh); padding: 1rem; overflow: hidden; overscroll-behavior: contain; background: rgba(15, 23, 42, .72); }
 .pdf-modal { display: flex; flex-direction: column; width: min(1050px, 96vw); height: min(820px, 94vh); overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 24px 80px rgba(0, 0, 0, .3); }
 .pdf-modal header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem 1rem; border-bottom: 1px solid #e3e8f0; }
 .pdf-modal header strong, .pdf-modal header small { display: block; }
@@ -663,13 +663,6 @@ input:focus, select:focus { outline: 3px solid rgba(168, 32, 53, .16); border-co
 .empty-state { display: grid; justify-items: center; gap: .35rem; padding: 2rem; color: #667085; text-align: center; }
 .empty-state strong { color: #344054; }
 .compact-empty { min-height: 150px; place-content: center; }
-.app-modal { width: min(560px, 96vw); max-height: 92vh; overflow: auto; border-radius: 18px; background: #fff; box-shadow: 0 28px 90px rgba(15, 23, 42, .34); }
-.app-modal.wide { width: min(980px, 96vw); }
-.modal-header { position: sticky; z-index: 3; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.35rem; border-bottom: 1px solid #e7ecf3; background: rgba(255, 255, 255, .97); backdrop-filter: blur(8px); }
-.modal-header h2 { margin: .12rem 0 .35rem; letter-spacing: -.035em; }
-.modal-header p { margin: 0; }
-.modal-body { padding: 1.3rem 1.35rem; }
-.modal-footer { display: flex; justify-content: flex-end; gap: .65rem; margin: .5rem -1.35rem -1.3rem; padding: 1rem 1.35rem; border-top: 1px solid #edf0f5; background: #fafbfc; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .role-help { color: #667085; font-weight: 450; line-height: 1.4; }
 .metric-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-bottom: 1rem; }
