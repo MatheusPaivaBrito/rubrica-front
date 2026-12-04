@@ -11,7 +11,7 @@ const activeBranches = [
 
 async function mockBilling(
   page: Page, subscribed = true, capacity = false,
-  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; invoice?: boolean } = {},
+  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; invoice?: "paid" | "pending" } = {},
 ) {
   const reads: string[] = [];
   const syncs: string[] = [];
@@ -20,6 +20,9 @@ async function mockBilling(
   const checkouts: unknown[] = [];
   const capacityWrites: string[] = [];
   const invoiceReads: string[] = [];
+  const capacityReads: string[] = [];
+  let paymentPending = false;
+  const invoiceUrl = "https://invoice.stripe.com/fixture-capacity";
   const draft = new Map<string, { seats: number; documents: number; reduce?: boolean }>();
   const scheduled = new Map<string, { seats: number; documents: number }>();
   const renewal = '2027-01-03T17:30:00Z';
@@ -66,7 +69,8 @@ async function mockBilling(
       const base = { currency: 'BRL', billing_interval: 'month',
         lines: options.extras ? [plan, seat, documents] : [plan],
         recurring_subtotal_minor: plan.unit_amount_minor + (options.extras ? 3580 : 0),
-        can_purchase: !reduction, can_reduce: !!options.extras, pending_payment: false,
+        can_purchase: !reduction && !paymentPending, can_reduce: !!options.extras, pending_payment: paymentPending,
+        invoice_url: paymentPending ? invoiceUrl : null,
         scheduled_reduction_at: reduction ? renewal : null,
         scheduled_seat_reduction: reduction?.seats ?? 0, scheduled_document_reduction: reduction?.documents ?? 0,
       };
@@ -95,8 +99,10 @@ async function mockBilling(
           return json({ status: 'scheduled' });
         }
         if (selection?.reduce) scheduled.delete(id);
-        return json({ status: 'applied', invoice_url: options.invoice ? 'https://invoice.stripe.com/fixture-capacity' : null });
+        paymentPending = options.invoice === "pending";
+      return json({ status: paymentPending ? "pending_payment" : "applied", invoice_url: options.invoice ? invoiceUrl : null });
       }
+      capacityReads.push(id);
       return json(base);
     }
     const match = path.match(/^\/billing\/tenants\/([^/]+)\/account(\/sync)?$/);
@@ -115,7 +121,7 @@ async function mockBilling(
       files_limit: subscribed ? (sync ? 220 : 20) : null, files_uploaded_in_period: 0,
     });
   });
-  return { reads, syncs, purchases, quotes, checkouts, capacityWrites, invoiceReads };
+  return { reads, syncs, purchases, quotes, checkouts, capacityWrites, invoiceReads, capacityReads, markInvoicePaid: () => { paymentPending = false; } };
 }
 
 test('retorno do Stripe sincroniza uma vez e somente a filial indicada', async ({ page }) => {
@@ -191,17 +197,46 @@ test('admin cota somente documentos antes de confirmar e vê o preço da filial'
 });
 
 
-test('após cobrança automática dos adicionais, abre a fatura paga no Stripe', async ({ page }) => {
-  await mockBilling(page, true, true, { invoice: true });
-  await page.route('https://invoice.stripe.com/fixture-capacity', route => route.fulfill({ body: 'Fatura Stripe de teste' }));
+test('abre a fatura dos adicionais em outra aba e mantém o painel do Rúbrica', async ({ page, context }) => {
+  await mockBilling(page, true, true, { invoice: "paid" });
+  await context.route('https://invoice.stripe.com/fixture-capacity', route => route.fulfill({ body: 'Fatura Stripe de teste' }));
   await page.goto('/plan?tenant=branch-id');
   await page.getByText('Gerenciar adicionais', { exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
   await page.getByRole('button', { name: 'Ver cotação' }).click();
   await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
-  await expect(page).toHaveURL('https://invoice.stripe.com/fixture-capacity');
+  const rubricaUrl = page.url();
+  const invoiceTab = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Abrir fatura no Stripe' }).click();
+  const invoice = await invoiceTab;
+  await expect(invoice).toHaveURL('https://invoice.stripe.com/fixture-capacity');
+  await invoice.close();
+  await expect(page).toHaveURL(rubricaUrl);
+  await expect(page.getByRole('link', { name: 'Abrir fatura no Stripe' })).toBeVisible();
 });
 
+
+test('atualiza uma fatura pendente ao voltar do Stripe', async ({ page, context }) => {
+  const { capacityReads, markInvoicePaid } = await mockBilling(page, true, true, { invoice: "pending" });
+  await context.route('https://invoice.stripe.com/fixture-capacity', route => route.fulfill({ body: 'Fatura Stripe de teste' }));
+  await page.goto('/plan?tenant=branch-id');
+  await page.getByText('Gerenciar adicionais', { exact: true }).click();
+  await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
+  await page.getByRole('button', { name: 'Ver cotação' }).click();
+  await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
+  await expect(page.getByText('Aguardando confirmação do pagamento.')).toBeVisible();
+
+  const invoiceTab = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Abrir fatura no Stripe' }).click();
+  const invoice = await invoiceTab;
+  await expect(invoice).toHaveURL('https://invoice.stripe.com/fixture-capacity');
+  const priorReads = capacityReads.length;
+  markInvoicePaid();
+  await invoice.close();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => capacityReads.length).toBeGreaterThan(priorReads);
+  await expect(page.getByText('Aguardando confirmação do pagamento.')).toHaveCount(0);
+});
 
 test('workspace de seed mostra os adicionais e permite contratar o mesmo plano mensal no Stripe', async ({ page }) => {
   const { checkouts, quotes } = await mockBilling(page, true, false, { seeded: true });

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, ElementRef, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
@@ -58,28 +58,29 @@ const COPY = {
     quote: 'Ver cotação', confirm: 'Confirmar cobrança agora', now: 'Cobrança estimada agora',
     seatsAfter: 'Total de assentos', documentsAfter: 'Franquia de documentos', upgrade: 'Cotar troca para Equipe', upgradeConfirm: 'Confirmar troca para Equipe',
     alternative: 'Equipe sai por', saving: 'Economia mensal', keeping: 'com os extras já contratados', annual: 'Adicionais disponíveis para contratos mensais.',
-    payInvoice: 'Abrir fatura no Stripe', pending: 'Aguardando confirmação do pagamento.', unavailable: 'Valores da assinatura indisponíveis no momento.' },
+    payInvoice: 'Abrir fatura no Stripe', returnHelp: 'A fatura abre em outra aba. Volte a esta página depois de consultar ou pagar.', refreshPayment: 'Atualizar pagamento', pending: 'Aguardando confirmação do pagamento.', unavailable: 'Valores da assinatura indisponíveis no momento.' },
   en: { title: 'Extra seats and documents', activation: 'Activate a monthly Stripe subscription for this workspace to purchase add-ons.', activate: 'Activate test subscription', plan: 'Base plan', seat: 'Extra seats', document: 'Extra documents', total: 'Subscription subtotal', month: '/ month', year: '/ year',
     quote: 'Get quote', confirm: 'Confirm charge now', now: 'Estimated charge now',
     seatsAfter: 'Total seats', documentsAfter: 'Document allowance', upgrade: 'Get Team upgrade quote', upgradeConfirm: 'Confirm Team upgrade',
     alternative: 'Team costs', saving: 'Monthly savings', keeping: 'with your existing add-ons', annual: 'Add-ons are available on monthly subscriptions.',
-    payInvoice: 'Open Stripe invoice', pending: 'Waiting for payment confirmation.', unavailable: 'Subscription prices are temporarily unavailable.' },
+    payInvoice: 'Open Stripe invoice', returnHelp: 'The invoice opens in another tab. Return here after viewing or paying it.', refreshPayment: 'Refresh payment status', pending: 'Waiting for payment confirmation.', unavailable: 'Subscription prices are temporarily unavailable.' },
   es: { title: 'Asientos y documentos extra', activation: 'Activa una suscripción mensual de este espacio en Stripe para comprar complementos.', activate: 'Activar suscripción de prueba', plan: 'Plan base', seat: 'Asientos extra', document: 'Documentos extra', total: 'Subtotal de la suscripción', month: '/ mes', year: '/ año',
     quote: 'Ver cotización', confirm: 'Confirmar cobro ahora', now: 'Cobro estimado ahora',
     seatsAfter: 'Total de asientos', documentsAfter: 'Cuota de documentos', upgrade: 'Cotizar cambio a Equipo', upgradeConfirm: 'Confirmar cambio a Equipo',
     alternative: 'Equipo cuesta', saving: 'Ahorro mensual', keeping: 'con los complementos actuales', annual: 'Complementos disponibles en suscripciones mensuales.',
-    payInvoice: 'Abrir factura en Stripe', pending: 'A la espera de la confirmación del pago.', unavailable: 'Los precios de la suscripción no están disponibles.' },
+    payInvoice: 'Abrir factura en Stripe', returnHelp: 'La factura se abre en otra pestaña. Vuelve aquí después de consultarla o pagarla.', refreshPayment: 'Actualizar estado del pago', pending: 'A la espera de la confirmación del pago.', unavailable: 'Los precios de la suscripción no están disponibles.' },
   'ja-JP': { title: '追加シートと書類', activation: '追加購入には、このワークスペースの月額契約をStripeで有効にしてください。', activate: 'テスト契約を有効にする', plan: '基本プラン', seat: '追加シート', document: '追加書類', total: '契約の小計', month: '/ 月', year: '/ 年',
     quote: '見積もりを表示', confirm: '今すぐ支払いを確定', now: '今回の請求見込み',
     seatsAfter: '合計シート数', documentsAfter: '書類の利用枠', upgrade: 'チームへの変更を見積もる', upgradeConfirm: 'チームへの変更を確定',
     alternative: 'チームの料金', saving: '月額の節約額', keeping: '現在の追加分を含む', annual: '追加購入は月払いの契約で利用できます。',
-    payInvoice: 'Stripeの請求書を開く', pending: '支払いの確認を待っています。', unavailable: '契約料金を取得できません。' },
+    payInvoice: 'Stripeの請求書を開く', returnHelp: '請求書は別のタブで開きます。確認または支払い後にこのページに戻ってください。', refreshPayment: '支払い状況を更新', pending: '支払いの確認を待っています。', unavailable: '契約料金を取得できません。' },
 } as const;
 
 @Component({
   selector: 'app-billing-capacity',
   standalone: true,
   imports: [FormsModule],
+  host: { '(window:focus)': 'onWindowFocus()' },
   template: `
     <section class="capacity" [attr.aria-labelledby]="'capacity-title-' + tenantId()">
       <h3 [id]="'capacity-title-' + tenantId()">{{ copy().title }}</h3>
@@ -91,9 +92,18 @@ const COPY = {
           }
           <div class="subtotal"><dt>{{ copy().total }}</dt><dd>{{ money(current.recurring_subtotal_minor, current.currency) }} {{ current.billing_interval === 'month' ? copy().month : copy().year }}</dd></div>
         </dl>
-        @if (current.pending_payment) {
-          <p class="muted" role="status">{{ copy().pending }}</p>
-          @if (current.invoice_url) { <a class="button secondary" [href]="current.invoice_url">{{ copy().payInvoice }}</a> }
+        @if (current.pending_payment || invoiceLink()) {
+          <div class="invoice-actions">
+            @if (current.pending_payment) { <p role="status">{{ copy().pending }}</p> }
+            @if (invoiceLink(); as url) {
+              <p class="muted">{{ copy().returnHelp }}</p>
+              <a class="button secondary" [href]="url" target="_blank" rel="noopener noreferrer"
+                (click)="awaitingInvoiceReturn = true">{{ copy().payInvoice }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+            }
+            @if (current.pending_payment) {
+              <button type="button" class="button secondary" [disabled]="busy()" (click)="refreshPayment()">{{ copy().refreshPayment }}</button>
+            }
+          </div>
         }
         @if (current.billing_interval === 'year') { <p class="muted">{{ copy().annual }}</p> }
         @if (current.scheduled_reduction_at) {
@@ -192,6 +202,8 @@ const COPY = {
     .scheduled-change ul:empty { display: none; }
     .capacity h3 { font-size: 1rem; margin: 0 0 .5rem; letter-spacing: 0; }
     .capacity p { margin: .5rem 0 .75rem; }
+    .invoice-actions { margin-top: .75rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+    .invoice-actions p { flex-basis: 100%; margin: 0; }
     .breakdown { margin: 0; display: grid; gap: .4rem; }
     .breakdown div { display: flex; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
     .breakdown dd { margin: 0; text-align: right; white-space: nowrap; }
@@ -233,6 +245,9 @@ export class BillingCapacityComponent {
   private readonly feedback = inject(FeedbackService);
   readonly i18n = inject(I18nService);
   readonly summary = signal<Capacity | null>(null);
+  private readonly confirmedInvoiceUrl = signal<string | null>(null);
+  readonly invoiceLink = computed(() => this.summary()?.invoice_url ?? this.confirmedInvoiceUrl());
+  awaitingInvoiceReturn = false;
   readonly quote = signal<Quote | null>(null);
   readonly quoteGroups = [
     { key: 'plan', kinds: ['plan'] },
@@ -252,6 +267,8 @@ export class BillingCapacityComponent {
       const id = this.tenantId();
       const workspaceVersion = ++this.workspaceVersion;
       this.summary.set(null);
+      this.confirmedInvoiceUrl.set(null);
+      this.awaitingInvoiceReturn = false;
       this.unavailable.set(false);
       this.opened.set(false);
       this.clearQuote();
@@ -364,6 +381,24 @@ export class BillingCapacityComponent {
     return this.requestQuote({ seats: 0, documents: includeDocuments ? Math.max(0, this.deltas().documents) : 0, upgrade_to_team: true });
   }
 
+  onWindowFocus(): void {
+    if (this.awaitingInvoiceReturn) void this.refreshPayment();
+  }
+
+  async refreshPayment(): Promise<void> {
+    if (this.busy()) return;
+    const id = this.tenantId();
+    const workspaceVersion = this.workspaceVersion;
+    this.awaitingInvoiceReturn = false;
+    this.busy.set(true);
+    try {
+      await this.load(id, workspaceVersion);
+      if (this.isCurrentWorkspace(id, workspaceVersion)) this.changed.emit();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   async confirm(): Promise<void> {
     const quote = this.quote();
     if (!quote || this.busy()) return;
@@ -377,10 +412,7 @@ export class BillingCapacityComponent {
       if (!this.isCurrentWorkspace(id, workspaceVersion)) return;
       this.clearQuote();
       this.opened.set(false);
-      if (result.status !== 'scheduled' && result.invoice_url) {
-        window.location.assign(result.invoice_url);
-        return;
-      }
+      this.confirmedInvoiceUrl.set(result.status === 'scheduled' ? null : result.invoice_url ?? null);
       await this.load(id, workspaceVersion);
       if (this.isCurrentWorkspace(id, workspaceVersion)) this.changed.emit();
     } catch (error) {
