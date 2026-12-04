@@ -11,7 +11,7 @@ const activeBranches = [
 
 async function mockBilling(
   page: Page, subscribed = true, capacity = false,
-  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; invoice?: "paid" | "pending" } = {},
+  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; invoice?: "paid" | "pending" | "failed" } = {},
 ) {
   const reads: string[] = [];
   const syncs: string[] = [];
@@ -75,7 +75,7 @@ async function mockBilling(
         lines: options.extras ? [plan, seat, documents] : [plan],
         recurring_subtotal_minor: plan.unit_amount_minor + (options.extras ? 3580 : 0),
         can_purchase: !reduction && !paymentPending, can_reduce: !!options.extras, pending_payment: paymentPending,
-        invoice_url: paymentPending ? invoiceUrl : null,
+        invoice_url: paymentPending ? invoiceUrl : null, payment_failed: paymentPending && options.invoice === "failed",
         scheduled_reduction_at: reduction ? renewal : null,
         scheduled_seat_reduction: reduction?.seats ?? 0, scheduled_document_reduction: reduction?.documents ?? 0,
       };
@@ -110,8 +110,8 @@ async function mockBilling(
           return json({ status: 'scheduled' });
         }
         if (selection?.reduce) scheduled.delete(id);
-        paymentPending = options.invoice === "pending";
-        return json({ status: paymentPending ? "pending_payment" : "applied", invoice_url: options.invoice ? invoiceUrl : null });
+        paymentPending = options.invoice === "pending" || options.invoice === "failed";
+        return json({ status: paymentPending ? "pending_payment" : "applied", invoice_url: options.invoice ? invoiceUrl : null, payment_failed: options.invoice === "failed" });
       }
       capacityReads.push(id);
       return json(base);
@@ -250,20 +250,25 @@ test('atualiza uma fatura pendente ao voltar do Stripe', async ({ page, context 
 });
 
 test('permite trocar o cartão e pagar a mesma fatura pendente', async ({ page, context }) => {
-  const { capacityWrites } = await mockBilling(page, true, true, { invoice: "pending" });
+  const { capacityWrites } = await mockBilling(page, true, true, { invoice: "failed" });
   await context.route('https://billing.stripe.com/fixture-update-card', route => route.fulfill({ body: 'Portal Stripe de teste' }));
   await page.goto('/plan?tenant=branch-id');
   await page.getByText('Gerenciar adicionais', { exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Assentos extras' }).fill('1');
   await page.getByRole('button', { name: 'Ver cotação' }).click();
   await page.getByRole('button', { name: 'Confirmar cobrança agora' }).click();
+  const payment = page.getByRole('region', { name: 'Pagamento dos adicionais' });
+  await expect(payment.getByRole('alert')).toHaveText('Não foi possível cobrar os adicionais');
+  await expect(payment.getByText(/Os extras continuam pendentes/)).toBeVisible();
   const returnUrl = page.url();
   await page.getByRole('region', { name: 'Pagamento dos adicionais' }).getByRole('button', { name: 'Atualizar cartão' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/fixture-update-card');
   await page.goto(returnUrl);
+  await expect(payment.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: 'Tentar pagar a fatura' }).click();
   await expect(page.getByRole('button', { name: 'Tentar pagar a fatura' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Abrir fatura no Stripe' })).toBeVisible();
+  await expect(payment.getByRole('alert')).toHaveCount(0);
   expect(capacityWrites).toEqual([
     '/billing/tenants/branch-id/capacity/quote',
     '/billing/tenants/branch-id/capacity/confirm',
