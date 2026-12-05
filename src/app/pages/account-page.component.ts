@@ -10,6 +10,7 @@ import { FeedbackService } from '../core/feedback.service';
 import { I18nService, MessageKey } from '../core/i18n.service';
 import { LanguagePickerComponent } from '../components/language-picker.component';
 import { PasswordFieldComponent } from '../components/password-field.component';
+import { RubricaSelectComponent } from '../components/rubrica-select.component';
 import { TurnstileState, TurnstileWidgetComponent } from '../components/turnstile-widget.component';
 import { SUPPORTED_COUNTRIES } from '../core/countries';
 
@@ -17,7 +18,7 @@ interface IdentityOption { value: string; label: MessageKey }
 
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, LanguagePickerComponent, PasswordFieldComponent, TurnstileWidgetComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, LanguagePickerComponent, PasswordFieldComponent, TurnstileWidgetComponent, RubricaSelectComponent],
   template: `
     <main class="login-layout account-layout"><section class="card auth-card account-card" [class.account-card-compact]="mode === 'forgot-password'">
       <header class="account-heading">
@@ -29,54 +30,34 @@ interface IdentityOption { value: string; label: MessageKey }
         <form class="form" (ngSubmit)="register()">
           <label>{{ i18n.text('name') }} <input name="name" [(ngModel)]="name" required autocomplete="name" /></label>
           <label>{{ i18n.text('email') }} <input name="email" type="email" [(ngModel)]="email" required autocomplete="email" /></label>
-          <label>{{ i18n.text('registrationCountry') }}
-            <select name="accountCountry" [(ngModel)]="accountCountry" required autocomplete="country">
-              <option value="">{{ i18n.text('chooseCountry') }}</option>
-              @for (item of supportedCountries; track item.code) {
-                <option [value]="item.code">{{ i18n.text(item.nameKey) }}</option>
-              }
-            </select>
-          </label>
-          <fieldset class="form identity-fieldset"><legend>{{ i18n.text('registrationDocument') }}</legend>
-            <span class="field-label">{{ i18n.text('documentCountry') }}</span>
-            <details class="country-picker" #countryMenu (toggle)="pickerToggled($event)">
-              <summary [attr.aria-label]="i18n.text('documentCountry')">
-                <span class="country-picker-value">
-                  <strong>{{ selectedCountryName() }}</strong>
-                </span>
-                <i class="bi bi-chevron-down picker-chevron" aria-hidden="true"></i>
-              </summary>
-              <div class="country-options" role="listbox" [attr.aria-label]="i18n.text('documentCountry')">
-                <label class="country-search"><i class="bi bi-search" aria-hidden="true"></i><input name="countrySearch" [(ngModel)]="countrySearch" [placeholder]="i18n.text('searchCountry')" autocomplete="off" (click)="$event.stopPropagation()" (keydown.enter)="$event.preventDefault()" /></label>
-                @for (item of filteredCountries(); track item.code) {
-                  <button type="button" role="option" [attr.aria-selected]="country === item.code" [class.active]="country === item.code" (click)="selectCountry(item.code, countryMenu)">
-                    <span class="country-option-label"><strong>{{ i18n.text(item.nameKey) }}</strong></span>
-                    @if (country === item.code) { <i class="bi bi-check2" aria-hidden="true"></i> }
-                  </button>
-                }
+          <div class="form-field">
+            <span class="field-label">{{ i18n.text('registrationCountry') }}</span>
+            <app-rubrica-select [value]="accountCountry" [options]="countryOptions()" [fitViewport]="true"
+              menuGroup="registration-select" [ariaLabel]="i18n.text('registrationCountry')" (valueChange)="setAccountCountry($event)" />
+          </div>
+          @if (accountCountry) {
+            <fieldset class="form identity-fieldset"><legend>{{ i18n.text('registrationDocument') }}</legend>
+              <label class="document-country-override">
+                <input type="checkbox" name="foreignDocument" [ngModel]="foreignDocument" (ngModelChange)="setForeignDocument($event)" />
+                <span>{{ foreignDocumentLabel() }}</span>
+              </label>
+            @if (foreignDocument) {
+              <div class="form-field">
+                <span class="field-label">{{ i18n.text('documentCountry') }}</span>
+                <app-rubrica-select [value]="country" [options]="countryOptions()" [fitViewport]="true"
+                  menuGroup="registration-select" [ariaLabel]="i18n.text('documentCountry')" (valueChange)="setDocumentCountry($event)" />
               </div>
-            </details>
+            }
             @if (country) {
-              <span class="field-label">{{ i18n.text('documentType') }}</span>
-              <details class="country-picker document-type-picker" #documentTypeMenu (toggle)="pickerToggled($event)">
-                <summary [attr.aria-label]="i18n.text('documentType')">
-                  <i [class]="'bi ' + documentTypeIcon(documentType) + ' country-picker-mark'" aria-hidden="true"></i>
-                  <span class="country-picker-value"><strong>{{ selectedDocumentTypeName() }}</strong></span>
-                  <i class="bi bi-chevron-down picker-chevron" aria-hidden="true"></i>
-                </summary>
-                <div class="country-options" role="listbox" [attr.aria-label]="i18n.text('documentType')">
-                  @for (option of documentOptions(); track option.value) {
-                    <button type="button" role="option" [attr.aria-selected]="documentType === option.value" [class.active]="documentType === option.value" (click)="selectDocumentType(option.value, documentTypeMenu)">
-                      <i [class]="'bi ' + documentTypeIcon(option.value) + ' country-option-mark'" aria-hidden="true"></i>
-                      <span><strong>{{ i18n.text(option.label) }}</strong></span>
-                      @if (documentType === option.value) { <i class="bi bi-check2" aria-hidden="true"></i> }
-                    </button>
-                  }
-                </div>
-              </details>
+              <div class="form-field">
+                <span class="field-label">{{ i18n.text('documentType') }}</span>
+                <app-rubrica-select [value]="documentType" [options]="documentSelectOptions()" [fitViewport]="true"
+                  menuGroup="registration-select" [ariaLabel]="i18n.text('documentType')" (valueChange)="selectDocumentType($event)" />
+              </div>
               <label>{{ i18n.text('documentNumber') }} <input name="document" [ngModel]="documentValue" (ngModelChange)="documentValueChanged($event)" [placeholder]="documentPlaceholder()" [maxlength]="documentMaxLength()" [attr.inputmode]="documentInputMode()" minlength="4" required autocomplete="off" /></label>
             }
-          </fieldset>
+            </fieldset>
+          }
           <button class="button" [disabled]="verificationBlocked() || !accountCountry || !country || !documentValue.trim()">{{ i18n.text('createAccount') }}</button>
         </form>
       } @else if (mode === 'forgot-password') {
@@ -91,14 +72,11 @@ interface IdentityOption { value: string; label: MessageKey }
         <form class="form" (ngSubmit)="activateAccount()">
           <p class="muted">{{ i18n.text('activationHelp') }}</p>
           @if (activationCountryRequired) {
-            <label>{{ i18n.text('registrationCountry') }}
-              <select name="activationCountry" [(ngModel)]="accountCountry" required>
-                <option value="">{{ i18n.text('chooseCountry') }}</option>
-                @for (item of supportedCountries; track item.code) {
-                  <option [value]="item.code">{{ i18n.text(item.nameKey) }}</option>
-                }
-              </select>
-            </label>
+            <div class="form-field">
+              <span class="field-label">{{ i18n.text('registrationCountry') }}</span>
+              <app-rubrica-select [value]="accountCountry" [options]="countryOptions()" [fitViewport]="true"
+                [ariaLabel]="i18n.text('registrationCountry')" (valueChange)="accountCountry = $event" />
+            </div>
           }
           @if (activationIdentityRequired) {
             <label>{{ i18n.text('cpf') }} <input name="activationCpf" [ngModel]="documentValue" (ngModelChange)="documentValueChanged($event)" placeholder="000.000.000-00" maxlength="14" inputmode="numeric" required autocomplete="off" /></label>
@@ -136,7 +114,8 @@ export class AccountPageComponent implements OnInit {
   titleKey: MessageKey = 'account';
   mode = '';
   accountCountry = '';
-  name = ''; email = ''; password = ''; passwordConfirmation = ''; country = ''; countrySearch = ''; documentType = 'PASSPORT'; documentValue = '';
+  foreignDocument = false;
+  name = ''; email = ''; password = ''; passwordConfirmation = ''; country = ''; documentType = 'PASSPORT'; documentValue = '';
   readonly turnstileToken = signal('');
   readonly verificationLoading = signal(true);
   readonly verificationRequired = signal(false);
@@ -168,49 +147,49 @@ export class AccountPageComponent implements OnInit {
     return [{ value: 'PASSPORT', label: 'passport' }, { value: 'NATIONAL_ID', label: 'nationalId' }, { value: 'RESIDENCE_CARD', label: 'residenceCard' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }, { value: 'TAX_ID', label: 'taxId' }, { value: 'OTHER', label: 'other' }];
   }
 
-  selectedCountryName(): string {
-    const selected = this.supportedCountries.find(item => item.code === this.country);
-    return selected ? this.i18n.text(selected.nameKey) : this.i18n.text('chooseCountry');
+  countryOptions() {
+    return [
+      { value: '', label: this.i18n.text('chooseCountry'), disabled: true },
+      ...this.supportedCountries.map(item => ({ value: item.code, label: this.i18n.text(item.nameKey) })),
+    ];
   }
-  filteredCountries() {
-    const query = this.countrySearch.trim().toLocaleLowerCase(this.i18n.locale());
-    if (!query) return this.supportedCountries;
-    return this.supportedCountries.filter(item =>
-      item.code.toLowerCase().includes(query)
-      || this.i18n.text(item.nameKey).toLocaleLowerCase(this.i18n.locale()).includes(query)
-    );
+
+  documentSelectOptions() {
+    return this.documentOptions().map(option => ({ value: option.value, label: this.i18n.text(option.label) }));
   }
-  selectCountry(country: string, menu: HTMLDetailsElement): void {
+
+  foreignDocumentLabel(): string {
+    return {
+      'pt-BR': 'Meu documento foi emitido em outro país',
+      en: 'My document was issued in another country',
+      es: 'Mi documento fue emitido en otro país',
+      'ja-JP': '本人確認書類は別の国で発行されました',
+    }[this.i18n.locale()];
+  }
+
+  setAccountCountry(country: string): void {
+    this.accountCountry = country;
+    if (!this.foreignDocument) this.setDocumentCountry(country);
+  }
+
+  setForeignDocument(enabled: boolean): void {
+    this.foreignDocument = enabled;
+    this.setDocumentCountry(enabled ? '' : this.accountCountry);
+  }
+
+  setDocumentCountry(country: string): void {
+    if (country === this.country) return;
     this.country = country;
     this.documentType = this.documentOptions()[0]?.value ?? 'PASSPORT';
     this.documentValue = '';
-    this.countrySearch = '';
-    menu.removeAttribute('open');
   }
-  pickerToggled(event: Event): void {
-    const current = event.target as HTMLDetailsElement;
-    if (!current.open) return;
-    current.closest('form')?.querySelectorAll<HTMLDetailsElement>('details.country-picker[open]').forEach(menu => {
-      if (menu !== current) menu.removeAttribute('open');
-    });
-  }
-  selectedDocumentTypeName(): string {
-    const selected = this.documentOptions().find(option => option.value === this.documentType);
-    return selected ? this.i18n.text(selected.label) : '';
-  }
-  selectDocumentType(type: string, menu: HTMLDetailsElement): void {
+
+  selectDocumentType(type: string): void {
+    if (type === this.documentType) return;
     this.documentType = type;
     this.documentValue = '';
-    menu.removeAttribute('open');
   }
-  documentTypeIcon(type: string): string {
-    if (type === 'PASSPORT') return 'bi-passport';
-    if (type === 'DRIVER_LICENSE') return 'bi-car-front';
-    if (type === 'TAX_ID' || type === 'BR_CPF' || type === 'BR_CNPJ' || type === 'PT_NIF') return 'bi-person-vcard';
-    if (type === 'RESIDENCE_CARD') return 'bi-house-check';
-    if (type === 'NATIONAL_ID') return 'bi-card-text';
-    return 'bi-file-earmark-person';
-  }
+
   documentValueChanged(value: string): void {
     if (this.documentType === 'BR_CPF') {
       const digits = value.replace(/\D/g, '').slice(0, 11);

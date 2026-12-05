@@ -161,36 +161,45 @@ test('preenche MFA em seis posições e envia automaticamente', async ({ page })
   await expect(page).toHaveURL(/\/a\/aiko\/dashboard$/);
 });
 
-test('cadastro exige país da conta e documento em campos independentes', async ({ page }) => {
-  let registration: Record<string, unknown> = {};
-  await page.route('**/*', async route => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === '/auth/turnstile/config') {
-      return route.fulfill({ json: { site_key: '', required: false } });
+for (const foreignDocument of [false, true]) {
+  test(`cadastro usa os seletores do Rúbrica e trata documento de outro país (${foreignDocument})`, async ({ page }) => {
+    let registration: Record<string, unknown> = {};
+    await page.route('**/*', async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/auth/turnstile/config') {
+        return route.fulfill({ json: { site_key: '', required: false } });
+      }
+      if (path === '/auth/register') {
+        registration = route.request().postDataJSON();
+        return route.fulfill({ json: { accepted: true } });
+      }
+      return route.continue();
+    });
+
+    await page.goto('/register');
+    await page.locator('input[name="name"]').fill('山田 太郎');
+    await page.locator('input[name="email"]').fill('aiko@example.jp');
+    const submit = page.locator('form button.button');
+    const account = page.locator('form app-rubrica-select').first();
+    await expect(submit).toBeDisabled();
+    await account.locator('summary').click();
+    await account.getByRole('option', { name: /Brasil|Brazil|ブラジル/ }).click();
+    const issuingCountry = page.locator('.identity-fieldset app-rubrica-select').first();
+    await expect(issuingCountry.locator('summary')).toContainText(/CPF/);
+    if (foreignDocument) {
+      await page.locator('input[name="foreignDocument"]').check();
+      await issuingCountry.locator('summary').click();
+      await issuingCountry.getByRole('option', { name: /Japan|Japão|Japón|日本/ }).click();
     }
-    if (path === '/auth/register') {
-      registration = JSON.parse(route.request().postData() || '{}');
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"accepted":true}' });
-    }
-    return route.continue();
+    await expect(submit).toBeDisabled();
+    await page.locator('input[name="document"]').fill(foreignDocument ? 'TR1234567' : '52998224725');
+    await submit.click();
+
+    await expect.poll(() => registration['identity_document_country']).toBe(foreignDocument ? 'JP' : 'BR');
+    expect(registration['country_code']).toBe('BR');
+    expect(registration['identity_document_type']).toBe(foreignDocument ? 'PASSPORT' : 'BR_CPF');
   });
-
-  await page.goto('/register');
-  await page.locator('input[name="name"]').fill('山田 太郎');
-  await page.locator('input[name="email"]').fill('aiko@example.jp');
-  const submit = page.locator('form button.button');
-  await expect(submit).toBeDisabled();
-  await page.locator('select[name="accountCountry"]').selectOption('BR');
-  await page.locator('details.country-picker > summary').first().click();
-  await page.locator('input[name="countrySearch"]').fill('JP');
-  await page.locator('details.country-picker button[role="option"]').filter({ hasText: /Japan|Japão|Japón|日本/ }).click();
-  await expect(submit).toBeDisabled();
-  await page.locator('input[name="document"]').fill('TR1234567');
-  await submit.click();
-
-  await expect.poll(() => registration['identity_document_country']).toBe('JP');
-  expect(registration['country_code']).toBe('BR');
-});
+}
 
 for (const [hasName, hasCountry, hasDocument] of [
   [true, true, true], [false, true, true], [true, false, true], [true, true, false], [false, false, false],
