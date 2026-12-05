@@ -17,11 +17,14 @@ interface Capacity {
   pending_payment: boolean;
   payment_failed?: boolean;
   can_reduce?: boolean;
+  scheduled_plan?: string | null;
   scheduled_reduction_at?: string | null;
   scheduled_seat_reduction?: number;
   scheduled_document_reduction?: number;
   invoice_url?: string | null;
 }
+type BusinessPlan = 'rubrica_intermediate' | 'rubrica_team';
+
 interface CapacityChange {
   status: 'applied' | 'pending_payment' | 'scheduled';
   payment_failed?: boolean;
@@ -39,22 +42,22 @@ interface Quote extends Capacity {
 
 const REDUCTION_COPY = {
   'pt-BR': {
-    manage: 'Gerenciar adicionais', apply: 'Confirmar alteração', target: 'Informe o total de extras que deseja manter, além da franquia do plano.', mixed: 'Para aumentar um extra e reduzir outro, faça uma alteração de cada vez.', locked: 'Cancele a redução agendada antes de aumentar os extras.',
+    manage: 'Gerenciar adicionais', planChange: 'Troca para Profissional agendada para', cancelPlan: 'Cancelar troca de plano', confirmPlan: 'Confirmar troca de plano', schedulePlan: 'Agendar troca de plano', apply: 'Confirmar alteração', target: 'Informe o total de extras que deseja manter, além da franquia do plano.', mixed: 'Para aumentar um extra e reduzir outro, faça uma alteração de cada vez.', locked: 'Cancele a redução agendada antes de aumentar os extras.',
     confirm: 'Confirmar redução', undo: 'Cancelar redução', scheduled: 'Redução agendada para', effective: 'Data da mudança',
     notice: 'A franquia atual vale até a próxima renovação.', team: 'Se o time ficar acima do novo limite, ajuste os assentos na tela Time.',
   },
   en: {
-    manage: 'Manage add-ons', apply: 'Confirm change', target: 'Enter the total add-ons you want in addition to your plan allowance.', mixed: 'To increase one add-on and reduce another, make one change at a time.', locked: 'Cancel the scheduled reduction before increasing add-ons.',
+    manage: 'Manage add-ons', planChange: 'Switch to Professional scheduled for', cancelPlan: 'Cancel plan change', confirmPlan: 'Confirm plan change', schedulePlan: 'Schedule plan change', apply: 'Confirm change', target: 'Enter the total add-ons you want in addition to your plan allowance.', mixed: 'To increase one add-on and reduce another, make one change at a time.', locked: 'Cancel the scheduled reduction before increasing add-ons.',
     confirm: 'Confirm reduction', undo: 'Cancel reduction', scheduled: 'Reduction scheduled for', effective: 'Effective date',
     notice: 'Your current allowance stays in place until renewal.', team: 'If your team exceeds the new limit, adjust seats on the Team page.',
   },
   es: {
-    manage: 'Gestionar complementos', apply: 'Confirmar cambio', target: 'Indica el total de complementos que deseas sumar a la cuota del plan.', mixed: 'Para aumentar un complemento y reducir otro, haz un cambio a la vez.', locked: 'Cancela la reducción programada antes de aumentar los complementos.',
+    manage: 'Gestionar complementos', planChange: 'Cambio a Profesional previsto para', cancelPlan: 'Cancelar cambio de plan', confirmPlan: 'Confirmar cambio de plan', schedulePlan: 'Programar cambio de plan', apply: 'Confirmar cambio', target: 'Indica el total de complementos que deseas sumar a la cuota del plan.', mixed: 'Para aumentar un complemento y reducir otro, haz un cambio a la vez.', locked: 'Cancela la reducción programada antes de aumentar los complementos.',
     confirm: 'Confirmar reducción', undo: 'Cancelar reducción', scheduled: 'Reducción prevista para', effective: 'Fecha del cambio',
     notice: 'La cuota actual se mantiene hasta la próxima renovación.', team: 'Si tu equipo supera el nuevo límite, ajusta los asientos en la página Equipo.',
   },
   'ja-JP': {
-    manage: '追加分を管理', apply: '変更を確定', target: 'プランの利用枠に加える追加分の合計を入力してください。', mixed: '一方を増やしてもう一方を減らす場合は、変更を一つずつ行ってください。', locked: '追加分を増やすには、予定されている削減を取り消してください。',
+    manage: '追加分を管理', planChange: 'プロフェッショナルへの変更予定日', cancelPlan: 'プラン変更を取り消す', confirmPlan: 'プラン変更を確定', schedulePlan: 'プラン変更を予約', apply: '変更を確定', target: 'プランの利用枠に加える追加分の合計を入力してください。', mixed: '一方を増やしてもう一方を減らす場合は、変更を一つずつ行ってください。', locked: '追加分を増やすには、予定されている削減を取り消してください。',
     confirm: '削減を確定', undo: '削減を取り消す', scheduled: '削減予定日', effective: '変更日',
     notice: '現在の利用枠は次回更新まで維持されます。', team: 'チームが新しい上限を超える場合は、チーム画面でシートを調整してください。',
   },
@@ -158,7 +161,7 @@ const COPY = {
             <div role="status">
               <div class="reduction-date">
                 <i class="bi bi-calendar-event" aria-hidden="true"></i>
-                <span>{{ reductionCopy().scheduled }} <time [attr.datetime]="current.scheduled_reduction_at">{{ date(current.scheduled_reduction_at) }}</time></span>
+                <span>{{ current.scheduled_plan ? reductionCopy().planChange : reductionCopy().scheduled }} <time [attr.datetime]="current.scheduled_reduction_at">{{ date(current.scheduled_reduction_at) }}</time></span>
               </div>
               <ul class="reduction-tags">
                 @if (current.scheduled_seat_reduction) {
@@ -170,13 +173,14 @@ const COPY = {
               </ul>
             </div>
             @if (current.can_reduce) {
-              <button type="button" class="button secondary" [disabled]="busy()" (click)="previewCancelReduction()">{{ reductionCopy().undo }}</button>
+              <button type="button" class="button secondary" [disabled]="busy()" (click)="previewCancelReduction()">{{ current.scheduled_plan ? reductionCopy().cancelPlan : reductionCopy().undo }}</button>
             }
           </div>
         }
-        @if (current.can_purchase || current.can_reduce) {
+        @if (current.can_purchase || current.can_reduce || quote()) {
           <details [open]="opened()" (toggle)="opened.set($any($event.target).open)">
             <summary>{{ reductionCopy().manage }} <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+            @if (!quotedPlan() && !current.scheduled_plan) {
             <p class="muted">{{ reductionCopy().target }}</p>
             <form #capacityForm="ngForm" class="form quantities" (ngSubmit)="preview()">
               <label>{{ copy().seat }}<input type="number" name="seats" min="0" max="999" step="1" required [(ngModel)]="seats" (ngModelChange)="clearQuote()" /></label>
@@ -186,8 +190,14 @@ const COPY = {
             @if (quoteHelp(current); as help) {
               <p class="muted" aria-live="polite">{{ help }}</p>
             }
+            }
             @if (quote(); as preview) {
               <div class="preview" aria-live="polite">
+                @if (quotedPlan(); as plan) {
+                  <p class="plan-change-title">
+                    <strong>{{ planChangeTitle(plan) }}</strong>
+                  </p>
+                }
                 @for (group of quoteGroups; track group.key) {
                   <div class="quote-group">
                     <h4>{{ quoteCopy()[group.key] }}</h4>
@@ -230,6 +240,9 @@ const COPY = {
                 <div class="confirm">
                   @if (preview.team_alternative_subtotal_minor !== null) {
                     <button class="button secondary" [disabled]="busy()" (click)="previewTeam(true)">{{ copy().upgrade }}</button>
+                  }
+                  @if (quotedPlan()) {
+                    <button type="button" class="button secondary" [disabled]="busy()" (click)="clearQuote()">{{ i18n.text('cancel') }}</button>
                   }
                   <button class="button" [disabled]="busy()" (click)="confirm()">{{ confirmationLabel(preview) }}</button>
                 </div>
@@ -290,6 +303,7 @@ const COPY = {
     details[open] summary i { transform: rotate(180deg); }
     .quantities { margin-top: .8rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: .6rem; }
     .preview { background: #f4f7fb; padding: .8rem; border-radius: .6rem; margin-top: .75rem; }
+    .plan-change-title { font-size: 1rem; }
     .quote-group + .quote-group { margin-top: .8rem; }
     .quote-group h4 { display: flex; align-items: center; gap: .65rem; margin: 0 0 .4rem; font-size: .86rem; font-weight: 750; }
     .quote-group h4::after { content: ""; height: 1px; flex: 1; background: #d6e0ec; }
@@ -330,6 +344,7 @@ export class BillingCapacityComponent {
     { key: 'extras', kinds: ['seat', 'document'] },
   ] as const;
   readonly quotedUpgrade = signal(false);
+  readonly quotedPlan = signal<BusinessPlan | null>(null);
   readonly busy = signal(false);
   readonly opened = signal(false);
   readonly unavailable = signal(false);
@@ -389,7 +404,16 @@ export class BillingCapacityComponent {
     return '';
   }
 
+  planChangeTitle(plan: BusinessPlan): string {
+    const labels = plan === 'rubrica_team'
+      ? { 'pt-BR': 'Troca para Equipe', en: 'Switch to Team', es: 'Cambio a Equipo', 'ja-JP': 'チームへの変更' }
+      : { 'pt-BR': 'Troca para Profissional', en: 'Switch to Professional', es: 'Cambio a Profesional', 'ja-JP': 'プロフェッショナルへの変更' };
+    return labels[this.i18n.locale()];
+  }
+
   confirmationLabel(preview: Quote): string {
+    if (this.quotedPlan()) return preview.effective_at ? this.reductionCopy().schedulePlan : this.reductionCopy().confirmPlan;
+    if (preview.effective_at && this.summary()?.scheduled_plan) return this.reductionCopy().cancelPlan;
     if (preview.effective_at) {
       const reducesSeats = (this.quoteLine(preview, 'seat')?.quantity ?? 0) < this.units('seat');
       const reducesDocuments = (this.quoteLine(preview, 'document')?.quantity ?? 0) < this.units('document');
@@ -401,7 +425,7 @@ export class BillingCapacityComponent {
   money(amount: number, currency: string): string {
     return new Intl.NumberFormat(this.i18n.locale(), { style: 'currency', currency }).format(amount / (currency === 'JPY' ? 1 : 100));
   }
-  clearQuote(): void { this.quoteVersion++; this.quote.set(null); }
+  clearQuote(): void { this.quoteVersion++; this.quote.set(null); this.quotedPlan.set(null); }
 
   private isCurrentWorkspace(id: string, version: number): boolean {
     return !this.destroyRef.destroyed && this.workspaceVersion === version && this.tenantId() === id && this.stripeSubscription();
@@ -436,7 +460,7 @@ export class BillingCapacityComponent {
     return this.requestQuote({ seats: 0, documents: 0, reduce: true });
   }
 
-  private async requestQuote(request: { seats: number; documents: number; upgrade_to_team?: boolean; reduce?: boolean }): Promise<void> {
+  private async requestQuote(request: { seats: number; documents: number; upgrade_to_team?: boolean; reduce?: boolean; target_plan?: BusinessPlan }): Promise<void> {
     if (this.busy()) return;
     const id = this.tenantId();
     const workspaceVersion = this.workspaceVersion;
@@ -448,10 +472,17 @@ export class BillingCapacityComponent {
       if (this.isCurrentWorkspace(id, workspaceVersion) && version === this.quoteVersion) {
         this.quote.set(quote);
         this.quotedUpgrade.set(Boolean(request.upgrade_to_team));
+        this.quotedPlan.set(request.target_plan ?? null);
       }
     } catch (error) {
       if (this.isCurrentWorkspace(id, workspaceVersion) && version === this.quoteVersion) await this.feedback.error(error);
     } finally { this.busy.set(false); }
+  }
+
+  previewPlanChange(target: BusinessPlan): Promise<void> {
+    this.opened.set(true);
+    this.host.nativeElement.scrollIntoView({ block: 'nearest' });
+    return this.requestQuote({ seats: 0, documents: 0, target_plan: target });
   }
 
   previewTeam(includeDocuments = false): Promise<void> {

@@ -11,7 +11,7 @@ const activeBranches = [
 
 async function mockBilling(
   page: Page, subscribed = true, capacity = false,
-  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; invoice?: "paid" | "pending" | "failed" } = {},
+  options: { seeded?: boolean; personal?: boolean; extras?: boolean; branches?: boolean; team?: boolean; invoice?: "paid" | "pending" | "failed" } = {},
 ) {
   const reads: string[] = [];
   const syncs: string[] = [];
@@ -20,11 +20,12 @@ async function mockBilling(
   const checkouts: unknown[] = [];
   const capacityWrites: string[] = [];
   let cardUpdateRequested = false;
+  let team = !!options.team;
   const invoiceReads: string[] = [];
   const capacityReads: string[] = [];
   let paymentPending = false;
   const invoiceUrl = "https://invoice.stripe.com/fixture-capacity";
-  const draft = new Map<string, { seats: number; documents: number; reduce?: boolean }>();
+  const draft = new Map<string, { seats: number; documents: number; reduce?: boolean; target_plan?: string }>();
   const scheduled = new Map<string, { seats: number; documents: number }>();
   const renewal = '2027-01-03T17:30:00Z';
   await page.route('**/*', async route => {
@@ -68,7 +69,7 @@ async function mockBilling(
     if (capacityPath) {
       const [, id] = capacityPath;
       const reduction = scheduled.get(id);
-      const plan = { kind: 'plan', quantity: 1, unit_amount_minor: id === 'branch-id' ? 6990 : 4990 };
+      const plan = { kind: 'plan', quantity: 1, unit_amount_minor: id === 'branch-id' ? (team ? 14990 : 6990) : 4990 };
       const seat = { kind: 'seat', quantity: 2, unit_amount_minor: 1490 };
       const documents = { kind: 'document', quantity: 20, unit_amount_minor: 30 };
       const base = { currency: 'BRL', billing_interval: 'month',
@@ -90,6 +91,11 @@ async function mockBilling(
         quotes.push(body);
         capacityWrites.push(path);
         draft.set(id, body);
+        if (body.target_plan === 'rubrica_intermediate') {
+          return json({ ...base, lines: [{ ...plan, unit_amount_minor: 6990 }, seat, documents],
+            token: 'signed-plan-change', estimated_proration_minor: 0, recurring_subtotal_minor: 10570,
+            contracted_seats: 5, documents_limit: 100, team_alternative_subtotal_minor: null });
+        }
         if (body.reduce) {
           const future = [{ ...documents, quantity: documents.quantity - body.documents }, plan,
             { ...seat, quantity: seat.quantity - body.seats }].filter(line => line.quantity > 0);
@@ -110,6 +116,7 @@ async function mockBilling(
           return json({ status: 'scheduled' });
         }
         if (selection?.reduce) scheduled.delete(id);
+        if (selection?.target_plan) team = selection.target_plan === "rubrica_team";
         paymentPending = options.invoice === "pending" || options.invoice === "failed";
         return json({ status: paymentPending ? "pending_payment" : "applied", invoice_url: options.invoice ? invoiceUrl : null, payment_failed: options.invoice === "failed" });
       }
@@ -123,7 +130,7 @@ async function mockBilling(
     (sync ? syncs : reads).push(id);
     return json({
       id: `account-${id}`, tenant_id: id, status: subscribed ? 'active' : 'not_configured',
-      current_product_code: subscribed ? (sync || options.seeded ? 'rubrica_team' : capacity ? 'rubrica_intermediate' : 'rubrica_base') : null,
+      current_product_code: subscribed ? (sync || options.seeded || team ? 'rubrica_team' : capacity ? 'rubrica_intermediate' : 'rubrica_base') : null,
       provider: capacity ? 'stripe' : options.seeded ? 'fake' : null,
       can_activate_test_subscription: !!options.seeded,
       provider_customer_id: subscribed && !options.seeded ? 'cus_example' : null,
@@ -293,6 +300,27 @@ test('oferece link para trocar o cartão quando o navegador bloqueia a abertura 
   await expect(fallback).toHaveAttribute('href', 'https://billing.stripe.com/fixture-update-card');
   await expect(fallback).toHaveAttribute('target', '_blank');
   await expect(page).toHaveURL(currentUrl);
+});
+
+test('muda de Equipe para Profissional sem perder os adicionais mensais', async ({ page }) => {
+  const { quotes, purchases } = await mockBilling(page, true, true, { extras: true, team: true });
+  await page.goto('/plan?tenant=branch-id');
+  await page.getByText('Trocar plano', { exact: true }).click();
+  await page.getByRole('button', { name: 'Anual', exact: true }).click();
+  await expect(page.getByText(/Os adicionais são mensais/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar troca no Stripe' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Mensal', exact: true }).click();
+  await page.getByRole('button', { name: 'Ver cotação da troca' }).click();
+
+  const preview = page.locator('.preview');
+  await expect(preview.getByText('Troca para Profissional')).toBeVisible();
+  await expect(preview.getByText('Assentos extras')).toBeVisible();
+  await expect(preview.getByText('Documentos extras')).toBeVisible();
+  await expect(preview.locator('.quote-total')).toContainText(/105,70/);
+  expect(quotes).toEqual([{ seats: 0, documents: 0, target_plan: 'rubrica_intermediate' }]);
+  await preview.getByRole('button', { name: 'Confirmar troca de plano' }).click();
+  await expect(page.locator('.billing-summary').getByRole('heading', { name: 'Profissional' })).toBeVisible();
+  expect(purchases).toEqual([{ token: 'signed-plan-change' }]);
 });
 
 test('workspace de seed mostra os adicionais e permite contratar o mesmo plano mensal no Stripe', async ({ page }) => {

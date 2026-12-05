@@ -118,8 +118,9 @@ interface BusinessUpgradeReview {
             }
             <div class="actions">
               @if (canSubscribe() || needsBusinessReview()) { <button class="button" [disabled]="submitting() || (needsBusinessReview() && businessReview()?.status !== 'approved')" (click)="checkout()"><i class="bi bi-box-arrow-up-right"></i> {{ needsBusinessReview() ? subscribeBusinessLabel() : i18n.text('subscribe') }}</button> }
-              @if (showPortalAction() && !needsBusinessReview()) { <button class="button" [disabled]="submitting()" (click)="portal()"><i class="bi bi-arrow-left-right"></i> {{ confirmChangeLabel() }}</button> }
+              @if (showPortalAction() && !needsBusinessReview()) { <button class="button" [disabled]="submitting() || annualChangeBlocked()" (click)="portal()"><i class="bi bi-arrow-left-right"></i> {{ confirmChangeLabel() }}</button> }
             </div>
+            @if (annualChangeBlocked()) { <p class="muted" role="status">{{ annualChangeHelp() }}</p> }
             @if (checkoutUrl()) { <div class="checkout-qr"><img [src]="checkoutQrCode()" [alt]="i18n.text('checkoutQrAlt')" /><div><strong>{{ i18n.text('checkoutFinalize') }}</strong><p>{{ i18n.text('checkoutScan') }}</p><button class="button" (click)="openCheckout()">{{ i18n.text('openStripe') }}</button></div></div> }
               </div>
               </details>
@@ -390,14 +391,26 @@ export class BillingPageComponent implements OnInit {
   }
   showPortalAction(): boolean { const account = this.account(); return Boolean(account && !account.complimentary_lifetime && account.provider_customer_id && account.provider_subscription_id); }
   portalActionLabel(): string { const account = this.account(); if (account?.cancel_at_period_end) return this.i18n.text('reactivateSubscription'); if (account?.current_product_code === 'rubrica_base' && this.fileLimit(account) !== null) return this.i18n.text('upgradePlan'); if (account?.current_product_code === 'rubrica_intermediate' && this.fileLimit(account) !== null) return this.i18n.text('changePlan'); return this.i18n.text('manageSubscription'); }
-  canQuoteTeamUpgrade(): boolean {
-    return Boolean(this.capacityComponent?.summary()?.can_purchase
-      && this.account()?.current_product_code === 'rubrica_intermediate'
-      && this.selectedPlan() === 'rubrica_team' && this.billingInterval() === 'month'
-      && this.closureState()?.organization_root);
+  annualChangeBlocked(): boolean {
+    return this.billingInterval() === 'year' && !!this.capacityComponent?.summary()?.lines.some(line => line.kind !== 'plan' && line.quantity > 0);
+  }
+  annualChangeHelp(): string {
+    return this.local({
+      'pt-BR': 'Os adicionais são mensais. Para mudar para o anual, remova os adicionais e aguarde a próxima renovação.',
+      en: 'Add-ons are monthly. To switch to annual billing, remove them and wait until renewal.',
+      es: 'Los complementos son mensuales. Para pasar al plan anual, quítalos y espera hasta la renovación.',
+      'ja-JP': '追加分は月払いです。年払いへ切り替えるには、追加分を削除して次回更新をお待ちください。',
+    });
+  }
+  canQuoteMonthlyChange(): boolean {
+    const businessPlan = this.businessCapacityPlan();
+    const target = this.selectedPlan();
+    return !!businessPlan && (target === 'rubrica_intermediate' || target === 'rubrica_team') && target !== businessPlan
+      && this.billingInterval() === 'month' && this.capacityComponent?.summary()?.billing_interval === 'month'
+      && !!this.closureState()?.organization_root;
   }
   confirmChangeLabel(): string {
-    if (this.canQuoteTeamUpgrade()) return this.local({ 'pt-BR': 'Ver cotação da troca', en: 'Get plan change quote', es: 'Ver cotización del cambio', 'ja-JP': 'プラン変更を見積もる' });
+    if (this.canQuoteMonthlyChange()) return this.local({ 'pt-BR': 'Ver cotação da troca', en: 'Get plan change quote', es: 'Ver cotización del cambio', 'ja-JP': 'プラン変更を見積もる' });
     return this.local({ 'pt-BR':'Confirmar troca no Stripe', en:'Confirm change in Stripe', es:'Confirmar cambio en Stripe', 'ja-JP':'Stripeで変更を確認' }); }
   planPrice(plan: 'rubrica_base' | 'rubrica_intermediate' | 'rubrica_team'): string {
     const price = this.planPrices().find(item =>
@@ -556,8 +569,9 @@ export class BillingPageComponent implements OnInit {
   }
   @ViewChild(BillingCapacityComponent) private capacityComponent?: BillingCapacityComponent;
   async portal(): Promise<void> {
-    if (this.canQuoteTeamUpgrade()) {
-      await this.capacityComponent?.previewTeam();
+    if (this.canQuoteMonthlyChange()) {
+      const plan = this.selectedPlan();
+      if (plan !== 'rubrica_base') await this.capacityComponent?.previewPlanChange(plan);
       return;
     }
     await this.redirect<BillingPortal>(`/billing/tenants/${this.tenantId()}/portal`, 'portal_url', {
