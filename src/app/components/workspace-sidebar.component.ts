@@ -1,3 +1,4 @@
+import { maskedCompanyDocument } from '../core/identity-documents';
 import { Component, HostListener, Input, OnChanges, SimpleChanges, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
@@ -41,7 +42,7 @@ import { LanguagePickerComponent } from './language-picker.component';
             <div class="sidebar-company">
               <span>{{ companyLabel() }}</span>
               <small [title]="tenant.legal_name || tenant.name">{{ legalNameLabel() }}: {{ tenant.legal_name || tenant.name }}</small>
-              @if (tenant.registration_masked) { <small>CNPJ: {{ tenant.registration_masked }}</small> }
+              @if (tenant.registration_masked) { <small>{{ registrationLabel(tenant) }}</small> }
             </div>
           }
         </div>
@@ -88,6 +89,7 @@ import { LanguagePickerComponent } from './language-picker.component';
 
 })
 export class WorkspaceSidebarComponent implements OnChanges {
+  registrationLabel(tenant: TenantItem): string { return maskedCompanyDocument(tenant, this.i18n.locale()); }
   @Input() tenant?: TenantItem;
   @Input() availableWorkspaces?: TenantItem[];
   @Input() workspaceBilling?: BillingAccount | null;

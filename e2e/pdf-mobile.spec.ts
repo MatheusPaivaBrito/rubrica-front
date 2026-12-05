@@ -258,3 +258,30 @@ for (const [hasName, hasCountry, hasDocument] of [
     expect(added).toBe(hasDocument ? 0 : 1);
   });
 }
+
+test('ativação aceita país da conta e documento de outro país', async ({ page }) => {
+  let activation: Record<string, unknown> = {};
+  await page.route('**/auth/verify-email', async route => {
+    activation = route.request().postDataJSON();
+    await route.fulfill({ json: { accepted: true } });
+  });
+  await page.goto('/verify-email?token=synthetic-activation-token&country=required&identity=required');
+  const accountCountry = page.locator('form app-rubrica-select').nth(0);
+  await accountCountry.locator('summary').click();
+  await accountCountry.getByRole('option', { name: /Japan|Japão|Japón|日本/ }).click();
+  const issuer = page.locator('form app-rubrica-select').nth(1);
+  await issuer.locator('summary').click();
+  await issuer.getByRole('option', { name: /Spain|Espanha|España|スペイン/ }).click();
+  const kind = page.locator('form app-rubrica-select').nth(2);
+  await kind.locator('summary').click();
+  await kind.getByRole('option', { name: 'NIE', exact: true }).click();
+  await page.locator('input[name="activationDocument"]').fill('x1234567l');
+  await page.locator('input[autocomplete="new-password"]').nth(0).fill('Strong-Passw0rd');
+  await page.locator('input[autocomplete="new-password"]').nth(1).fill('Strong-Passw0rd');
+  await page.locator('form button.button').click();
+
+  await expect.poll(() => activation['identity_document_value']).toBe('X1234567L');
+  expect(activation['identity_document_country']).toBe('ES');
+  expect(activation['identity_document_type']).toBe('ES_NIE');
+  expect(activation['country_code']).toBe('JP');
+});

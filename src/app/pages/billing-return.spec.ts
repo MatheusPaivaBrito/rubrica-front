@@ -115,6 +115,36 @@ describe('billing return and localized plan prices', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('discards stale plan prices when the business jurisdiction changes', async () => {
+    const personal: TenantItem = { ...branch, kind: 'personal', country_code: 'BR' };
+    const { component, get, post, prices } = setup({}, false, original, [personal]);
+    const japan = new Subject<unknown>();
+    get.mockImplementation(path => {
+      if (path === '/tenants') return of([personal]);
+      if (path.endsWith('/business-upgrade-review')) return of(null);
+      if (path.endsWith('/account')) return of(original);
+      if (path.endsWith('?business_country=JP')) return japan;
+      if (path.endsWith('/plan-prices')) return prices;
+      throw new Error(path);
+    });
+    await component.ngOnInit();
+    component.setBusinessCountry('JP');
+    expect(component.businessDocumentLabel()).toBe('Número corporativo');
+    expect(component.planPrice('rubrica_team')).toBe('priceAtCheckout:JPY');
+    japan.next([{ product_code: 'rubrica_team', currency: 'JPY', unit_amount: 3990, billing_interval: 'month' }]);
+    await Promise.resolve();
+    prices.next([{ product_code: 'rubrica_team', currency: 'BRL', unit_amount: 12990, billing_interval: 'month' }]);
+    await Promise.resolve();
+
+    expect(component.planPrices()).toEqual([{ product_code: 'rubrica_team', currency: 'JPY', unit_amount: 3990, billing_interval: 'month' }]);
+    component.businessLegalName = 'Synthetic HQ';
+    component.setBusinessNumber('8700110005901');
+    await component.submitBusinessReview();
+    expect(post).toHaveBeenCalledWith('/tenants/branch-id/business-upgrade-review', {
+      legal_name: 'Synthetic HQ', registration_country: 'JP', registration_value: '8700110005901',
+    });
+  });
+
   it('shares workspace choices with the sidebar even when billing is restricted to administrators', async () => {
     const memberWorkspace = { ...branch, id: 'member-workspace', slug: 'membro', role: 'member', workspace_selectable: true };
     const { component, get } = setup({}, false, original, [memberWorkspace, branch]);

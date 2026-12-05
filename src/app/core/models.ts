@@ -23,7 +23,7 @@ export interface Signer { allow_workspace_choice?: boolean; id: string; name: st
 export interface UserCreated { id: string; name: string; email: string; role: string; is_active: boolean; }
 export interface SignerOption { id: string; name: string; email: string; }
 export interface SignerContact { name: string; email: string; }
-export interface TenantItem { id: string; workspace_selectable?: boolean; name: string; slug: string; role: string; currency: string; kind?: 'personal' | 'business'; legal_name?: string | null; registration_country?: string | null; registration_type?: string | null; registration_masked?: string | null; registration_verification_status?: string | null; }
+export interface TenantItem { id: string; workspace_selectable?: boolean; name: string; slug: string; role: string; currency: string; country_code?: string | null; kind?: 'personal' | 'business'; legal_name?: string | null; registration_country?: string | null; registration_type?: string | null; registration_masked?: string | null; registration_verification_status?: string | null; }
 export interface SuspendedTenantAccess { tenant_id: string; tenant_name: string; tenant_kind: 'personal' | 'business'; role: 'admin' | 'member' | 'auditor'; default_locale: 'pt-BR' | 'en' | 'es' | 'ja-JP'; country_code: string | null; currency: string; }
 export interface TenantAccessState { active_tenant_count: number; suspended_tenants: SuspendedTenantAccess[]; can_create_personal_tenant: boolean; }
 export type DocumentScope = 'own' | 'all' | 'since_joined';

@@ -9,7 +9,10 @@ const representative = { member_id: 'membership', tenant_id: 'company', email: '
 const external = { name: 'Cliente de teste', email: 'client@example.test' };
 
 function fixture() {
-  const post = vi.fn(() => of({ identity_document_type: 'BR_CPF' }));
+  const post = vi.fn(() => of({
+    identity_account_status: 'active', identity_document_type: 'BR_CPF', identity_document_country: 'BR',
+  }));
+  const updateRequest = vi.fn();
   const component = Object.assign(Object.create(DashboardPageComponent.prototype), {
     signerRepresentatives: signal([representative]),
     signerContacts: signal([external]),
@@ -24,14 +27,14 @@ function fixture() {
     contactMatches: signal(null),
     auth: { context: () => ({ subject: representative.email }) },
     i18n: { locale: () => 'pt-BR' },
-    selectedRequest: () => ({ id: 'draft' }),
+    selectedRequest: () => ({ id: 'draft', signature_mode: 'evidence' }),
     api: { post, get: () => of({ id: 'draft' }) },
     run: async (work: () => Promise<void>) => work(),
     loadSigners: vi.fn().mockResolvedValue(undefined),
     loadSignerContacts: vi.fn().mockResolvedValue(undefined),
-    updateRequest: vi.fn(),
+    updateRequest,
   }) as DashboardPageComponent;
-  return { component, post };
+  return { component, post, updateRequest };
 }
 
 describe('seleção de signatários no dashboard', () => {
@@ -120,6 +123,16 @@ describe('seleção de signatários no dashboard', () => {
       email: representative.email, participant_role: 'company_representative',
       represented_tenant_id: representative.tenant_id, representative_member_id: representative.member_id,
     }));
+  });
+
+  it('adiciona uma pessoa com passaporte estrangeiro à assinatura de evidência sem reenviar convite', async () => {
+    const { component, post, updateRequest } = fixture();
+    post.mockReturnValueOnce(of({
+      identity_account_status: 'active', identity_document_type: 'PASSPORT', identity_document_country: 'JP',
+    }));
+    await component.addSigner(false, external);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(updateRequest).toHaveBeenCalledOnce();
   });
 
   it('preenche o contato externo sem carregar dados de representação no convite', async () => {

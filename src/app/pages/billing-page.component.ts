@@ -7,6 +7,8 @@ import Swal from 'sweetalert2';
 
 import { ApiService } from '../core/api.service';
 import { AuthService, tenantDashboardUrl } from '../core/auth.service';
+import { companyDocument, companyDocumentLabel, countryOptions, documentInput, formatDocument } from '../core/identity-documents';
+import { RubricaSelectComponent } from '../components/rubrica-select.component';
 import { FeedbackService } from '../core/feedback.service';
 import { I18nService } from '../core/i18n.service';
 import { BillingAccount, BillingCheckout, BillingPortal, TenantItem, TenantTeam } from '../core/models';
@@ -25,12 +27,14 @@ interface BillingPlanPrice {
 interface BusinessUpgradeReview {
   legal_name: string;
   cnpj_masked: string;
+  registration_country?: string;
+  registration_type?: string;
   status: 'pending' | 'approved' | 'rejected';
 }
 
 @Component({
   standalone: true,
-  imports: [FormsModule, WorkspaceSidebarComponent, BillingCapacityComponent, BillingBranchesComponent, BillingPaymentsComponent],
+  imports: [FormsModule, RubricaSelectComponent, WorkspaceSidebarComponent, BillingCapacityComponent, BillingBranchesComponent, BillingPaymentsComponent],
   template: `
     <main class="shell">
       <div class="workspace-layout">
@@ -79,7 +83,7 @@ interface BusinessUpgradeReview {
                       <app-billing-payments class="card billing-tool" [tenantId]="tenantId()" [revision]="billingRevision()" />
                     }
                     @if (closureState()?.organization_root && closureState()?.can_manage) {
-                      <app-billing-branches class="card billing-tool" [tenantId]="tenantId()" [price]="branchPrice()"
+                      <app-billing-branches class="card billing-tool" [tenantId]="tenantId()" [price]="branchPrice()" [registrationCountry]="selectedTenant()?.registration_country ?? 'BR'"
                         [canCreate]="!!closureState()?.can_request_branch" (priceChanged)="reloadBranchPrice()" />
                     }
                   </div>
@@ -104,11 +108,18 @@ interface BusinessUpgradeReview {
                 <h2>{{ newBusinessWorkspaceLabel() }}</h2>
                 <p class="muted">{{ newBusinessWorkspaceHelp() }}</p>
                 @if (businessReview() && businessReview()?.status !== 'rejected') {
-                  <p>{{ businessReview()?.legal_name }} · {{ businessReview()?.cnpj_masked }} · {{ businessReviewStatus() }}</p>
+                  <p>{{ businessReview()?.legal_name }} · {{ businessDocumentLabel() }} {{ businessReview()?.cnpj_masked }} · {{ businessReviewStatus() }}</p>
                 } @else {
                   <form class="form business-registration-form" (ngSubmit)="submitBusinessReview()">
                     <label>{{ legalNameLabel() }}<input name="reviewLegalName" [(ngModel)]="businessLegalName" required /></label>
-                    <label>CNPJ<input name="reviewCnpj" [(ngModel)]="businessCnpj" required inputmode="numeric" autocomplete="off" /></label>
+                    <div class="form-field">
+                      <span class="field-label">{{ businessCountryLabel() }}</span>
+                      <app-rubrica-select [value]="businessCountry()" [options]="businessCountryOptions()" [ariaLabel]="businessCountryLabel()"
+                        [fitViewport]="true" [disabled]="submitting()" (valueChange)="setBusinessCountry($event)" />
+                    </div>
+                    <label>{{ businessDocumentLabel() }}<input name="reviewDocument" [ngModel]="businessCnpj" (ngModelChange)="setBusinessNumber($event)"
+                      required [attr.inputmode]="businessDocumentRule().inputMode" [placeholder]="businessDocumentRule().placeholder"
+                      [maxlength]="businessDocumentRule().maxLength" autocomplete="off" /></label>
                     <button class="button" [disabled]="submitting() || !businessLegalName.trim() || !businessCnpj.trim()">
                       {{ businessReviewLabel() }}
                     </button>
@@ -129,7 +140,7 @@ interface BusinessUpgradeReview {
               <section class="card business-card business-registration"><div><p class="eyebrow">{{ businessEyebrow() }}</p><h2>{{ businessPendingTitle() }}</h2><p class="muted">{{ businessFormHelp() }}</p></div><span class="status" data-status="pending">{{ pendingLabel() }}</span>
                 <form class="form business-registration-form" (ngSubmit)="completeBusinessRegistration()">
                   <label>{{ legalNameLabel() }}<input name="businessLegalName" [(ngModel)]="businessLegalName" required autocomplete="organization" /></label>
-                  <label>CNPJ<input name="businessCnpj" [(ngModel)]="businessCnpj" required inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off" /></label>
+                  <label>CNPJ<input name="businessCnpj" [ngModel]="businessCnpj" (ngModelChange)="setBusinessNumber($event, 'BR')" required inputmode="text" maxlength="18" placeholder="00.000.000/0000-00" autocomplete="off" /></label>
                   <button class="button" [disabled]="submitting() || !businessLegalName.trim() || !businessCnpj.trim()">{{ saveBusinessLabel() }}</button>
                 </form>
               </section>
@@ -241,6 +252,8 @@ export class BillingPageComponent implements OnInit {
   private checkoutAttempt: symbol | null = null;
   businessLegalName = '';
   businessCnpj = '';
+  readonly businessCountry = signal('BR');
+  private priceRequest = 0;
   readonly businessReview = signal<BusinessUpgradeReview | null>(null);
   readonly revealPlans = signal(false);
   readonly selectedTenantCurrency = computed(() => this.tenants().find(tenant => tenant.id === this.tenantId())?.currency ?? 'USD');
@@ -379,12 +392,12 @@ export class BillingPageComponent implements OnInit {
         en:['20 files per month','1 account per tenant','Sharing by link and QR Code'], es:['20 archivos al mes','1 cuenta por tenant','Compartir mediante enlace y QR'], 'ja-JP':['月20ファイル','テナントごとに1アカウント','リンクとQRコードで共有'],
       },
       rubrica_intermediate: {
-        'pt-BR':['80 arquivos por mês','Até 3 contas por tenant','Convites por e-mail','Cadastro empresarial com CNPJ'],
-        en:['80 files per month','Up to 3 accounts per tenant','Email invitations','Business registration with CNPJ'], es:['80 archivos al mes','Hasta 3 cuentas por tenant','Invitaciones por correo','Registro empresarial con CNPJ'], 'ja-JP':['月80ファイル','テナントごとに最大3アカウント','メール招待','CNPJによる法人登録'],
+        'pt-BR':['80 arquivos por mês','Até 3 contas por tenant','Convites por e-mail','Registro empresarial'],
+        en:['80 files per month','Up to 3 accounts per tenant','Email invitations','Business registration'], es:['80 archivos al mes','Hasta 3 cuentas por tenant','Invitaciones por correo','Registro empresarial'], 'ja-JP':['月80ファイル','テナントごとに最大3アカウント','メール招待','法人登録'],
       },
       rubrica_team: {
-        'pt-BR':['220 arquivos por mês','10 cadeiras incluídas','Convites e solicitações por e-mail','Cadastro empresarial com CNPJ'],
-        en:['220 files per month','10 seats included','Email invitations and requests','Business registration with CNPJ'], es:['220 archivos al mes','10 asientos incluidos','Invitaciones y solicitudes por correo','Registro empresarial con CNPJ'], 'ja-JP':['月220ファイル','10シート込み','メール招待と依頼','CNPJによる法人登録'],
+        'pt-BR':['220 arquivos por mês','10 cadeiras incluídas','Convites e solicitações por e-mail','Registro empresarial'],
+        en:['220 files per month','10 seats included','Email invitations and requests','Business registration'], es:['220 archivos al mes','10 asientos incluidos','Invitaciones y solicitudes por correo','Registro empresarial'], 'ja-JP':['月220ファイル','10シート込み','メール招待と依頼','法人登録'],
       },
     } as const;
     return [...features[plan][this.i18n.locale()]];
@@ -416,7 +429,11 @@ export class BillingPageComponent implements OnInit {
     const price = this.planPrices().find(item =>
       item.product_code === plan && item.billing_interval === this.billingInterval(),
     );
-    if (!price) return this.i18n.text('priceAtCheckout', { currency: this.selectedTenantCurrency() });
+    if (!price) {
+      const currency = this.selectedTenant()?.kind === 'personal' && plan !== 'rubrica_base'
+        ? companyDocument(this.businessCountry()).currency : this.selectedTenantCurrency();
+      return this.i18n.text('priceAtCheckout', { currency });
+    }
 
     const divisor = price.currency === 'JPY' ? 1 : 100;
     return new Intl.NumberFormat(this.i18n.locale(), {
@@ -484,10 +501,10 @@ export class BillingPageComponent implements OnInit {
 
   newBusinessWorkspaceHelp(): string {
     return this.local({
-      'pt-BR': 'Informe a razão social e o CNPJ para análise. Após a aprovação e o pagamento, você terá um novo workspace para a empresa, com seus próprios documentos e membros. Seu workspace pessoal e seus arquivos continuam disponíveis.',
-      en: 'Submit the legal name and CNPJ for review. After approval and payment, the business gets its own workspace, documents, and members. Your personal workspace and files remain available.',
-      es: 'Envía la razón social y el CNPJ para revisión. Tras la aprobación y el pago, la empresa tendrá un espacio propio con sus documentos y miembros. Tu espacio personal y tus archivos seguirán disponibles.',
-      'ja-JP': '法人名とCNPJを提出してください。審査と支払いの完了後、書類とメンバーを管理できる法人専用のワークスペースが作成されます。個人用ワークスペースと書類は引き続き利用できます。',
+      'pt-BR': 'Informe a razão social e o registro da empresa para análise. Após a aprovação e o pagamento, você terá um novo workspace para a empresa, com seus próprios documentos e membros. Seu workspace pessoal e seus arquivos continuam disponíveis.',
+      en: 'Submit the legal name and business identifier for review. After approval and payment, the business gets its own workspace, documents, and members. Your personal workspace and files remain available.',
+      es: 'Envía la razón social y el número de registro de la empresa para revisión. Tras la aprobación y el pago, la empresa tendrá un espacio propio con sus documentos y miembros. Tu espacio personal y tus archivos seguirán disponibles.',
+      'ja-JP': '法人名と登録番号を提出してください。審査と支払いの完了後、書類とメンバーを管理できる法人専用のワークスペースが作成されます。個人用ワークスペースと書類は引き続き利用できます。',
     });
   }
 
@@ -501,7 +518,7 @@ export class BillingPageComponent implements OnInit {
   }
 
   businessReviewLabel(): string {
-    return this.local({ 'pt-BR': 'Solicitar revisão do CNPJ', en: 'Request CNPJ review', es: 'Solicitar revisión del CNPJ', 'ja-JP': 'CNPJの審査を申請' });
+    return this.local({ 'pt-BR': 'Solicitar análise do registro', en: 'Request business review', es: 'Solicitar revisión del registro', 'ja-JP': '法人登録の審査を申請' });
   }
 
   businessReviewStatus(): string {
@@ -510,13 +527,32 @@ export class BillingPageComponent implements OnInit {
       : this.local({ 'pt-BR': 'Em análise', en: 'Under review', es: 'En revisión', 'ja-JP': '審査中' });
   }
 
+  businessCountryLabel(): string {
+    return this.local({ 'pt-BR': 'País de registro da empresa', en: 'Country of business registration',
+      es: 'País de registro de la empresa', 'ja-JP': '法人の登録国' });
+  }
+
+  businessCountryOptions() { return countryOptions(this.i18n); }
+  businessDocumentLabel() { return companyDocumentLabel(companyDocument(this.businessCountry()).type, this.i18n.locale()); }
+  businessDocumentRule() { return documentInput(companyDocument(this.businessCountry()).type); }
+  setBusinessNumber(value: string, country = this.businessCountry()) {
+    this.businessCnpj = formatDocument(companyDocument(country).type, value);
+  }
+  setBusinessCountry(country: string): void {
+    if (!country || country === this.businessCountry()) return;
+    this.businessCountry.set(country);
+    this.businessCnpj = '';
+    this.planPrices.update(prices => prices.filter(price => price.product_code === 'rubrica_base'));
+    void this.loadPlanPrices(this.tenantId());
+  }
+
   async submitBusinessReview(): Promise<void> {
     const id = this.tenantId();
     if (!id || this.submitting()) return;
     this.submitting.set(true);
     try {
       const review = await firstValueFrom(this.api.post<BusinessUpgradeReview>(`/tenants/${id}/business-upgrade-review`, {
-        legal_name: this.businessLegalName.trim(), cnpj: this.businessCnpj.trim(),
+        legal_name: this.businessLegalName.trim(), registration_country: this.businessCountry(), registration_value: this.businessCnpj.trim(),
       }));
       if (this.tenantId() === id) this.businessReview.set(review);
       this.businessCnpj = '';
@@ -601,7 +637,11 @@ export class BillingPageComponent implements OnInit {
     this.closureState.set(null);
     this.account.set(null);
     this.planPrices.set([]);
-    if (this.selectedTenant()?.kind === 'business') {
+    this.businessCnpj = '';
+    this.businessLegalName = '';
+    const tenant = this.selectedTenant();
+    this.businessCountry.set(tenant?.registration_country || tenant?.country_code || 'BR');
+    if (tenant?.kind === 'business') {
       const state = await firstValueFrom(this.api.get<TenantTeam>(`/tenants/${id}/team`));
       if (id !== this.tenantId()) return;
       this.closureState.set(state);
@@ -614,12 +654,20 @@ export class BillingPageComponent implements OnInit {
     if (this.availablePlans().length || this.closureState()?.can_request_branch) void this.loadPlanPrices(id);
     if (this.selectedTenant()?.kind !== 'personal') return;
     const review = await firstValueFrom(this.api.get<BusinessUpgradeReview | null>(`/tenants/${id}/business-upgrade-review`));
-    if (id === this.tenantId()) this.businessReview.set(review);
+    if (id === this.tenantId()) {
+      this.businessReview.set(review);
+      if (review?.registration_country && review.status !== 'rejected') this.setBusinessCountry(review.registration_country);
+    }
   }
   private async loadPlanPrices(id: string): Promise<void> {
+    const request = ++this.priceRequest;
+    const tenant = this.selectedTenant();
+    const country = this.businessCountry();
+    const query = tenant?.kind === 'personal' && tenant.country_code && country !== tenant.country_code
+      ? `?business_country=${encodeURIComponent(country)}` : '';
     try {
-      const prices = await firstValueFrom(this.api.get<BillingPlanPrice[]>(`/billing/tenants/${id}/plan-prices`));
-      if (id === this.tenantId() && Array.isArray(prices)) this.planPrices.set(prices);
+      const prices = await firstValueFrom(this.api.get<BillingPlanPrice[]>(`/billing/tenants/${id}/plan-prices${query}`));
+      if (id === this.tenantId() && request === this.priceRequest && Array.isArray(prices)) this.planPrices.set(prices);
     } catch {
       // Leave checkout available if the price preview is temporarily unavailable.
     }

@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../core/api.service';
 import { FeedbackService } from '../core/feedback.service';
+import { companyDocument, companyDocumentLabel, documentInput, formatDocument } from '../core/identity-documents';
 import { I18nService } from '../core/i18n.service';
 import { BillingAccount, BillingCheckout } from '../core/models';
 import { BillingCapacityComponent } from './billing-capacity.component';
@@ -13,6 +14,7 @@ interface Branch {
   id: string;
   legal_name: string;
   cnpj_masked: string;
+  registration_type?: string;
   status: 'pending' | 'approved' | 'rejected';
   business_tenant_id?: string | null;
   workspace_active?: boolean;
@@ -21,17 +23,17 @@ interface Branch {
 
 const COPY = {
   'pt-BR': { branches: 'Filiais', create: 'Criar filial', legalName: 'Razão social', request: 'Enviar para análise',
-    pay: 'Contratar no Stripe', pending: 'CNPJ em análise', approved: 'Aguardando contratação', rejected: 'Revise o CNPJ e envie de novo',
-    invoice: 'Após a aprovação do CNPJ, a contratação fica disponível no Stripe. A primeira fatura da filial é emitida quando você confirma a assinatura.', active: 'Ativa', closed: 'Encerrada', month: '/ mês', noPrice: 'Preço indisponível no momento.', unavailable: 'Filiais indisponíveis no momento.' },
+    pay: 'Contratar no Stripe', pending: 'Registro em análise', approved: 'Aguardando contratação', rejected: 'Revise o registro e envie de novo',
+    invoice: 'Após a aprovação do registro, a contratação fica disponível no Stripe. A primeira fatura da filial é emitida quando você confirma a assinatura.', active: 'Ativa', closed: 'Encerrada', month: '/ mês', noPrice: 'Preço indisponível no momento.', unavailable: 'Filiais indisponíveis no momento.' },
   en: { branches: 'Branches', create: 'Create branch', legalName: 'Legal name', request: 'Submit for review',
-    pay: 'Subscribe in Stripe', pending: 'CNPJ under review', approved: 'Ready to subscribe', rejected: 'Review the CNPJ and resubmit',
-    invoice: 'Once the CNPJ is approved, you can subscribe in Stripe. The first branch invoice is issued when you confirm the subscription.', active: 'Active', closed: 'Closed', month: '/ month', noPrice: 'Price temporarily unavailable.', unavailable: 'Branches temporarily unavailable.' },
+    pay: 'Subscribe in Stripe', pending: 'Registration under review', approved: 'Ready to subscribe', rejected: 'Review the registration and resubmit',
+    invoice: 'Once the registration is approved, you can subscribe in Stripe. The first branch invoice is issued when you confirm the subscription.', active: 'Active', closed: 'Closed', month: '/ month', noPrice: 'Price temporarily unavailable.', unavailable: 'Branches temporarily unavailable.' },
   es: { branches: 'Sucursales', create: 'Crear sucursal', legalName: 'Razón social', request: 'Enviar para revisión',
-    pay: 'Contratar en Stripe', pending: 'CNPJ en revisión', approved: 'Pendiente de contratación', rejected: 'Revise el CNPJ y vuelva a enviar',
-    invoice: 'Una vez aprobado el CNPJ, puedes contratar en Stripe. La primera factura de la sucursal se emite al confirmar la suscripción.', active: 'Activa', closed: 'Cerrada', month: '/ mes', noPrice: 'Precio no disponible.', unavailable: 'Sucursales no disponibles.' },
+    pay: 'Contratar en Stripe', pending: 'Registro en revisión', approved: 'Pendiente de contratación', rejected: 'Revise el registro y vuelva a enviar',
+    invoice: 'Una vez aprobado el registro, puedes contratar en Stripe. La primera factura de la sucursal se emite al confirmar la suscripción.', active: 'Activa', closed: 'Cerrada', month: '/ mes', noPrice: 'Precio no disponible.', unavailable: 'Sucursales no disponibles.' },
   'ja-JP': { branches: '支店', create: '支店を作成', legalName: '法人名', request: '審査に送信',
-    pay: 'Stripeで契約', pending: 'CNPJを審査中', approved: '契約待ち', rejected: 'CNPJを確認して再申請してください',
-    invoice: 'CNPJの承認後、Stripeで契約できます。契約を確定すると支店の初回請求書が発行されます。', active: '有効', closed: '閉鎖済み', month: '/ 月', noPrice: '料金を取得できません。', unavailable: '支店情報を取得できません。' },
+    pay: 'Stripeで契約', pending: '登録番号を審査中', approved: '契約待ち', rejected: '登録番号を確認して再申請してください',
+    invoice: '登録番号の承認後、Stripeで契約できます。契約を確定すると支店の初回請求書が発行されます。', active: '有効', closed: '閉鎖済み', month: '/ 月', noPrice: '料金を取得できません。', unavailable: '支店情報を取得できません。' },
 } as const;
 
 const BILLING_COPY = {
@@ -57,9 +59,16 @@ const BILLING_COPY = {
           }
           <p class="muted">{{ copy().invoice }}</p>
           <form #registration="ngForm" class="form branch-form" (ngSubmit)="request()">
-            <label>{{ copy().legalName }}<input name="legalName" [(ngModel)]="legalName" maxlength="240" required /></label>
-            <label>CNPJ<input name="cnpj" [(ngModel)]="cnpj" inputmode="numeric" maxlength="18" required /></label>
-            <button class="button secondary" [disabled]="busy() || !price() || registration.invalid || !legalName.trim() || !cnpj.trim()">{{ copy().request }}</button>
+            @if (registrationCountry() !== 'BR') {
+              <label class="branch-registration-source"><input type="checkbox" name="useParent" [(ngModel)]="useParentRegistration" /> {{ parentRegistrationLabel() }}</label>
+            }
+            <label>{{ useParentRegistration ? branchNameLabel() : copy().legalName }}<input name="legalName" [(ngModel)]="legalName" maxlength="240" required /></label>
+            @if (!useParentRegistration) {
+              <label>{{ documentLabel() }}<input name="registrationNumber" [ngModel]="cnpj" (ngModelChange)="setRegistrationNumber($event)"
+                [attr.inputmode]="registrationRule().inputMode" [placeholder]="registrationRule().placeholder"
+                [maxlength]="registrationRule().maxLength" required autocomplete="off" /></label>
+            }
+            <button class="button secondary" [disabled]="busy() || !price() || registration.invalid || !legalName.trim() || (!useParentRegistration && !cnpj.trim())">{{ copy().request }}</button>
           </form>
         </details>
       }
@@ -70,7 +79,7 @@ const BILLING_COPY = {
           @for (branch of branches(); track branch.id) {
             <li>
               <div class="branch-row">
-                <div><strong>{{ branch.legal_name }}</strong><small>{{ branch.cnpj_masked }} · {{ status(branch) }}</small></div>
+                <div><strong>{{ branch.legal_name }}</strong><small>{{ documentLabel(branch.registration_type) }} {{ branch.cnpj_masked }} · {{ status(branch) }}</small></div>
                 @if (branch.workspace_active && branch.business_tenant_id) {
                   <button type="button" class="button secondary" (click)="toggleBilling(branch)"
                     [attr.aria-expanded]="expanded() === branch.id" [attr.aria-controls]="'branch-billing-' + branch.id">
@@ -112,6 +121,7 @@ const BILLING_COPY = {
     summary::-webkit-details-marker { display: none; }
     :host(.billing-tool) section { margin: 0; padding: 0; border: 0; }
     :host(.billing-tool) section > details { border: 0; padding: 0; }
+    label.branch-registration-source { grid-column: 1 / -1; display: flex; align-items: center; gap: .45rem; }
     summary span i { margin-inline-end: .25rem; }
     details[open] > summary > i { transform: rotate(180deg); }
     .branch-form { margin-top: .8rem; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
@@ -130,6 +140,7 @@ const BILLING_COPY = {
 })
 export class BillingBranchesComponent {
   readonly tenantId = input.required<string>();
+  readonly registrationCountry = input('BR');
   readonly canCreate = input(false);
   readonly price = input<{ unit_amount: number; currency: string }>();
   readonly priceChanged = output<void>();
@@ -146,16 +157,31 @@ export class BillingBranchesComponent {
   private branchAttempt = 0;
   legalName = '';
   cnpj = '';
+  useParentRegistration = false;
 
   constructor() {
     effect(() => {
       const id = this.tenantId();
+      this.legalName = '';
+      this.cnpj = '';
+      this.useParentRegistration = false;
       this.branches.set([]);
       this.expanded.set(null);
       this.branchAccount.set(null);
       this.unavailable.set(false);
       void this.load(id);
     });
+  }
+
+  documentLabel(type = companyDocument(this.registrationCountry()).type) { return companyDocumentLabel(type, this.i18n.locale()); }
+  registrationRule() { return documentInput(companyDocument(this.registrationCountry()).type); }
+  setRegistrationNumber(value: string) { this.cnpj = formatDocument(companyDocument(this.registrationCountry()).type, value); }
+  parentRegistrationLabel() {
+    return { 'pt-BR': 'Usar o registro da matriz', en: 'Use the headquarters registration',
+      es: 'Usar el registro de la sede', 'ja-JP': '本社の登録番号を使用する' }[this.i18n.locale()];
+  }
+  branchNameLabel() {
+    return { 'pt-BR': 'Nome da filial', en: 'Branch name', es: 'Nombre de la sucursal', 'ja-JP': '支店名' }[this.i18n.locale()];
   }
 
   copy() { return COPY[this.i18n.locale()]; }
@@ -228,11 +254,13 @@ export class BillingBranchesComponent {
     this.busy.set(true);
     try {
       await firstValueFrom(this.api.post<Branch>(`/tenants/${id}/branches`, {
-        legal_name: this.legalName.trim(), cnpj: this.cnpj.trim(),
+        legal_name: this.legalName.trim(), registration_country: this.registrationCountry(),
+        ...(this.useParentRegistration ? { use_parent_registration: true } : { registration_value: this.cnpj.trim() }),
       }));
       if (id !== this.tenantId()) return;
       this.legalName = '';
       this.cnpj = '';
+      this.useParentRegistration = false;
       await this.load(id);
     } catch (error) {
       if (id === this.tenantId()) await this.feedback.error(error);

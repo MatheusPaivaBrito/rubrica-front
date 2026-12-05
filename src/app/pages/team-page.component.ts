@@ -9,6 +9,7 @@ import { AuthService, tenantDashboardUrl } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
 import { I18nService } from '../core/i18n.service';
 import { DocumentScope, TenantItem, TenantMember, TenantTeam } from '../core/models';
+import { companyDocumentLabel, countryOptions, documentInput, formatDocument, personalDocumentOptions } from '../core/identity-documents';
 import { teamCopy } from '../core/team-copy';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 import { RubricaSelectComponent, RubricaSelectOption } from '../components/rubrica-select.component';
@@ -17,6 +18,8 @@ interface BranchReview {
   id: string;
   legal_name: string;
   cnpj_masked: string;
+  registration_type?: string | null;
+  registration_country?: string | null;
   status: 'pending' | 'approved' | 'rejected';
   workspace_active?: boolean;
   workspace_closed?: boolean;
@@ -183,7 +186,7 @@ interface BranchReview {
                 <article class="card branch-card" [class.current-branch]="branch.current_workspace">
                     <button type="button" class="branch-card-header" [attr.aria-expanded]="expandedBranch() === branch.id"
                       [attr.aria-controls]="'branch-members-' + branch.id" (click)="toggleBranch(branch)">
-                      <span class="branch-card-name"><strong>{{ branch.legal_name }}</strong>@if (branch.cnpj_masked) { <small class="muted">CNPJ {{ branch.cnpj_masked }}</small> }</span>
+                      <span class="branch-card-name"><strong>{{ branch.legal_name }}</strong>@if (branch.cnpj_masked) { <small class="muted">{{ companyRegistrationLabel(branch.registration_type) }} {{ branch.cnpj_masked }}</small> }</span>
                       <span class="branch-card-meta">
                         {{ branch.workspace_active ? branchMemberCount(branch.member_count) : branchStatus(branch) }}
                         @if (branch.current_workspace) { <span class="muted">· {{ activeMemberCount(state.active_count) }}</span> }
@@ -345,7 +348,19 @@ interface BranchReview {
         <header class="modal-header"><div><p class="eyebrow">{{ inviteBranch()?.legal_name ?? tenant()?.name }}</p><h2>{{ inviteLabel() }}</h2></div><button type="button" class="icon-button" [attr.aria-label]="i18n.text('close')" (click)="inviteOpen.set(false)">×</button></header>
         <form class="modal-body form" (ngSubmit)="invite()">
           <label>{{ i18n.text('name') }}<input name="memberName" [(ngModel)]="memberName" required autocomplete="name" /></label>
-          <label>{{ documentLabel() }}<input name="memberDocument" [(ngModel)]="memberDocument" required inputmode="numeric" autocomplete="off" /></label>
+          <div class="form-field">
+            <span class="field-label">{{ i18n.text('documentCountry') }}</span>
+            <app-rubrica-select [value]="memberDocumentCountry" [options]="invitationCountries()" [fitViewport]="true"
+              menuGroup="member-invite" [ariaLabel]="i18n.text('documentCountry')" (valueChange)="setMemberDocumentCountry($event)" />
+          </div>
+          <div class="form-field">
+            <span class="field-label">{{ i18n.text('documentType') }}</span>
+            <app-rubrica-select [value]="memberDocumentType" [options]="invitationDocuments()" [fitViewport]="true"
+              menuGroup="member-invite" [ariaLabel]="i18n.text('documentType')" (valueChange)="memberDocumentType = $event; memberDocument = ''" />
+          </div>
+          <label>{{ i18n.text('documentNumber') }}<input name="memberDocument" [ngModel]="memberDocument" (ngModelChange)="setMemberDocument($event)"
+            required [maxlength]="invitationDocumentRule().maxLength" [placeholder]="invitationDocumentRule().placeholder"
+            [attr.inputmode]="invitationDocumentRule().inputMode" autocomplete="off" /></label>
           <label>{{ i18n.text('email') }}<input name="memberEmail" type="email" [(ngModel)]="memberEmail" required autocomplete="email" /></label>
           <div class="form-field"><span class="field-label">{{ i18n.text('profile') }}</span><app-rubrica-select [ariaLabel]="i18n.text('profile')" [value]="memberRole" [options]="roleOptions()" (valueChange)="selectMemberRole($event)" /></div>
           <p class="muted">{{ inviteHelp() }}</p>
@@ -412,6 +427,8 @@ export class TeamPageComponent implements OnInit {
         id: workspace.id,
         legal_name: workspace.legal_name || workspace.name,
         cnpj_masked: workspace.registration_masked ?? '',
+        registration_type: workspace.registration_type,
+        registration_country: workspace.registration_country,
         status: 'approved',
         workspace_active: true,
         current_workspace: true,
@@ -432,6 +449,8 @@ export class TeamPageComponent implements OnInit {
   readonly inviteBranch = signal<BranchReview | null>(null);
   memberName = '';
   memberDocument = '';
+  memberDocumentCountry = 'BR';
+  memberDocumentType = 'BR_CPF';
   memberEmail = '';
   memberRole: 'member' | 'auditor' = 'member';
   copy() { return teamCopy[this.i18n.locale()]; }
@@ -579,7 +598,7 @@ export class TeamPageComponent implements OnInit {
   }
   openInvite(branch: BranchReview | null = null): void {
     this.memberName = '';
-    this.memberDocument = '';
+    this.setMemberDocumentCountry(branch?.registration_country || this.tenant()?.registration_country || this.tenant()?.country_code || 'BR');
     this.memberEmail = '';
     this.memberRole = 'member';
     this.inviteBranch.set(branch);
@@ -616,21 +635,21 @@ export class TeamPageComponent implements OnInit {
       return this.local({ 'pt-BR': 'Encerrada', en: 'Closed', es: 'Cerrada', 'ja-JP': '閉鎖済み' });
     }
     return {
-      pending: this.local({ 'pt-BR': 'Aguardando revisão do CNPJ', en: 'CNPJ review pending', es: 'CNPJ pendiente de revisión', 'ja-JP': 'CNPJ審査待ち' }),
+      pending: this.local({ 'pt-BR': 'Aguardando análise do registro', en: 'Registration review pending', es: 'Registro pendiente de revisión', 'ja-JP': '登録番号の審査待ち' }),
       approved: this.local({ 'pt-BR': 'Aguardando pagamento', en: 'Awaiting payment', es: 'Pendiente de pago', 'ja-JP': '支払い待ち' }),
-      rejected: this.local({ 'pt-BR': 'CNPJ não aprovado', en: 'CNPJ not approved', es: 'CNPJ no aprobado', 'ja-JP': 'CNPJ未承認' }),
+      rejected: this.local({ 'pt-BR': 'Registro não aprovado', en: 'Registration not approved', es: 'Registro no aprobado', 'ja-JP': '登録番号未承認' }),
     }[branch.status];
   }
   branchDetail(branch: BranchReview): string {
     if (branch.workspace_closed) return this.branchStatus(branch);
     return {
       pending: this.local({
-        'pt-BR': 'A solicitação foi recebida. Após a revisão manual do CNPJ, o pagamento será liberado. A filial fica disponível para convidar membros após a confirmação do pagamento.',
-        en: 'Request received. Payment becomes available after manual CNPJ review. You can invite members once payment is confirmed.',
-        es: 'Solicitud recibida. El pago se habilita tras la revisión manual del CNPJ. Podrás invitar miembros cuando se confirme el pago.',
-        'ja-JP': '申請を受け付けました。CNPJの審査後に支払いが可能です。支払い確認後にメンバーを招待できます。',
+        'pt-BR': 'A solicitação foi recebida. Após a análise manual do registro, o pagamento será liberado. A filial fica disponível para convidar membros após a confirmação do pagamento.',
+        en: 'Request received. Payment becomes available after manual registration review. You can invite members once payment is confirmed.',
+        es: 'Solicitud recibida. El pago se habilita tras la revisión manual del registro. Podrás invitar miembros cuando se confirme el pago.',
+        'ja-JP': '申請を受け付けました。登録番号の審査後に支払いが可能です。支払い確認後にメンバーを招待できます。',
       }),
-      approved: this.local({ 'pt-BR': 'CNPJ aprovado. Conclua o pagamento para ativar a filial.', en: 'CNPJ approved. Complete payment to activate the branch.', es: 'CNPJ aprobado. Completa el pago para activar la sucursal.', 'ja-JP': 'CNPJが承認されました。支払いを完了して支店を有効にしてください。' }),
+      approved: this.local({ 'pt-BR': 'Registro aprovado. Conclua o pagamento para ativar a filial.', en: 'Registration approved. Complete payment to activate the branch.', es: 'Registro aprobado. Completa el pago para activar la sucursal.', 'ja-JP': '登録番号が承認されました。支払いを完了して支店を有効にしてください。' }),
       rejected: this.local({ 'pt-BR': 'Confira os dados e envie uma nova solicitação em Plano e cobrança.', en: 'Check the details and resubmit in Plan and billing.', es: 'Revisa los datos y vuelve a enviar la solicitud en Plan y facturación.', 'ja-JP': '情報を確認し、プランとお支払いから再申請してください。' }),
     }[branch.status];
   }
@@ -673,7 +692,7 @@ export class TeamPageComponent implements OnInit {
     if (!tenant || !destination || this.saving()) return;
     this.saving.set(true);
     try {
-      await firstValueFrom(this.api.post(`/tenants/${destination}/member-invitations`, { name: this.memberName.trim(), document: this.memberDocument.trim(), email: this.memberEmail.trim().toLowerCase(), role: this.memberRole }));
+      await firstValueFrom(this.api.post(`/tenants/${destination}/member-invitations`, { name: this.memberName.trim(), document: this.memberDocument.trim(), document_country: this.memberDocumentCountry, document_type: this.memberDocumentType, email: this.memberEmail.trim().toLowerCase(), role: this.memberRole }));
       this.inviteOpen.set(false);
       if (branch) await Promise.all([this.loadBranchMembers(branch), this.loadBranches(tenant.id)]);
       else this.setTeam(await firstValueFrom(this.api.get<TenantTeam>(`/tenants/${tenant.id}/team`)));
@@ -855,7 +874,16 @@ export class TeamPageComponent implements OnInit {
   }
   closeInvite(event: MouseEvent) { if (event.target === event.currentTarget) this.inviteOpen.set(false); }
   inviteLabel() { return this.local({ 'pt-BR':'Adicionar membro', en:'Add member', es:'Agregar miembro', 'ja-JP':'メンバーを追加' }); }
-  documentLabel() { return this.local({ 'pt-BR':'Documento (CPF)', en:'Identity document', es:'Documento de identidad', 'ja-JP':'本人確認書類' }); }
+  companyRegistrationLabel(type: string | null | undefined) { return companyDocumentLabel(type, this.i18n.locale()); }
+  invitationCountries() { return countryOptions(this.i18n); }
+  invitationDocuments() { return personalDocumentOptions(this.memberDocumentCountry, this.i18n); }
+  invitationDocumentRule() { return documentInput(this.memberDocumentType); }
+  setMemberDocument(value: string) { this.memberDocument = formatDocument(this.memberDocumentType, value); }
+  setMemberDocumentCountry(country: string) {
+    this.memberDocumentCountry = country;
+    this.memberDocumentType = this.invitationDocuments()[0]?.value ?? 'PASSPORT';
+    this.memberDocument = '';
+  }
   inviteHelp() { return this.local({ 'pt-BR':'A pessoa receberá um e-mail para confirmar a conta e criar a própria senha.', en:'The person will receive an email to confirm the account and create their password.', es:'La persona recibirá un correo para confirmar la cuenta y crear su contraseña.', 'ja-JP':'アカウントを確認し、パスワードを作成するためのメールが送信されます。' }); }
   sendInviteLabel() { return this.local({ 'pt-BR':'Enviar convite', en:'Send invitation', es:'Enviar invitación', 'ja-JP':'招待を送信' }); }
   inviteSentLabel() { return this.local({ 'pt-BR':'Convite enviado. O membro poderá criar a senha pelo e-mail.', en:'Invitation sent. The member can create a password from the email.', es:'Invitación enviada. El miembro podrá crear su contraseña desde el correo.', 'ja-JP':'招待を送信しました。メンバーはメールからパスワードを作成できます。' }); }

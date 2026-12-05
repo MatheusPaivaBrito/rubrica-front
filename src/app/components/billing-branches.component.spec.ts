@@ -60,6 +60,28 @@ describe('Branch billing', () => {
     });
   });
 
+  it('sends a foreign branch using its headquarters registration without a second identifier', async () => {
+    const fixture = TestBed.createComponent(BillingBranchesComponent);
+    fixture.componentRef.setInput('tenantId', 'headquarters');
+    fixture.componentRef.setInput('registrationCountry', 'JP');
+    fixture.componentRef.setInput('canCreate', true);
+    fixture.componentRef.setInput('price', { currency: 'JPY', unit_amount: 2990 });
+    post.mockReturnValue(of(branch));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.legalName = 'Osaka';
+    component.cnpj = '8700110005901';
+    component.useParentRegistration = true;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('input[name="registrationNumber"]')).toBeNull();
+    await component.request();
+    expect(post).toHaveBeenCalledWith('/tenants/headquarters/branches', {
+      legal_name: 'Osaka', registration_country: 'JP', use_parent_registration: true,
+    });
+  });
+
   it('loads the selected branch capacity and invoice history using its workspace ID', async () => {
     const fixture = TestBed.createComponent(BillingBranchesComponent);
     fixture.componentRef.setInput('tenantId', 'headquarters');

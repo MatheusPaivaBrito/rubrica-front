@@ -1,3 +1,4 @@
+import { maskedCompanyDocument } from '../core/identity-documents';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -116,7 +117,7 @@ const defaults: StampCustomization = {
                     @if (draft().display_variant === 'full') {
                       <div class="identity-stamp-organization">
                         <strong>{{ workspace.legal_name || workspace.name }}</strong>
-                        @if (workspace.registration_masked) { <span>CNPJ {{ workspace.registration_masked }}</span> }
+                        @if (workspace.registration_masked) { <span>{{ registrationLabel(workspace) }}</span> }
                       </div>
                       <span class="identity-stamp-evidence">{{ labels().example }}</span>
                     }
@@ -162,6 +163,7 @@ const defaults: StampCustomization = {
   `],
 })
 export class WorkspaceStampIdentityPageComponent implements OnInit {
+  registrationLabel(workspace: TenantItem): string { return maskedCompanyDocument(workspace, this.i18n.locale()); }
   readonly i18n = inject(I18nService);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);

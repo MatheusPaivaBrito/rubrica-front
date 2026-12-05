@@ -1,3 +1,4 @@
+import { identityDocumentLabel, maskedCompanyDocument } from '../core/identity-documents';
 import { Component, ElementRef, OnInit, ViewChild, computed, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -73,7 +74,7 @@ import { LanguagePickerComponent } from '../components/language-picker.component
             </section>
           }
 
-          @if (context()!.issuer_snapshot?.legal_name) { <section class="signing-summary"><small>{{ issuerLabel() }}</small><strong>{{ context()!.issuer_snapshot!.legal_name }}</strong><span>{{ context()!.issuer_snapshot!.registration_masked }}</span></section> }
+          @if (context()!.issuer_snapshot?.legal_name) { <section class="signing-summary"><small>{{ issuerLabel() }}</small><strong>{{ context()!.issuer_snapshot!.legal_name }}</strong><span>{{ registrationLabel(context()!.issuer_snapshot!) }}</span></section> }
 
           @if (!administrativeView()) { <section class="stamp-instructions" [class.ready]="placement()">
             <div class="mini-stamp"><span>{{ i18n.text('signedBy') }}</span><strong>{{ context()!.signer.name }}</strong>@if (identityLabel()) { <small class="stamp-identity">{{ identityLabel() }}</small> }<small>{{ stampDateLabel() }}</small></div>
@@ -155,7 +156,7 @@ export class SigningPageComponent implements OnInit {
       if (context.viewer_mode === 'signer' && context.signer.status !== 'signed') {
         try {
           const identifiers = await firstValueFrom(this.api.get<AccountIdentifier[]>('/users/me/identifiers'));
-          const eligible = identifiers.filter(item => item.verification_status !== 'legacy' && (
+          const eligible = identifiers.filter(item => item.verification_status !== 'legacy' && item.verification_status !== 'needs_review' && (
             this.signatureMode() === 'evidence' ||
             (item.issuing_country === 'BR' && ['BR_CPF', 'BR_CNPJ'].includes(item.identifier_type))
           ));
@@ -316,8 +317,9 @@ export class SigningPageComponent implements OnInit {
     return this.i18n.formatDate(value);
   }
 
-  identityLabel(): string { const selected = this.identifiers().find(item => item.id === this.selectedIdentifier()); if (selected && !this.completed()) return `${selected.issuing_country} · ${selected.identifier_type} ${selected.masked_display}`; const signer = this.context()?.signer; if (!signer?.identity_document_masked) return ''; const type = (signer.identity_document_type ?? '').replace('BR_', '').replace('PT_', '').replaceAll('_', ' '); const country = this.alpha3Country(signer.identity_document_country); return [country, `${type} ${signer.identity_document_masked}`.trim()].filter(Boolean).join(' · '); }
-  organizationLabel(snapshot: NonNullable<Signer['representation_snapshot']>): string { return [snapshot.legal_name || snapshot.name, snapshot.registration_masked].filter(Boolean).join(' · '); }
+  identityLabel(): string { const selected = this.identifiers().find(item => item.id === this.selectedIdentifier()); if (selected && !this.completed()) return `${selected.issuing_country} · ${identityDocumentLabel(selected.identifier_type, this.i18n)} ${selected.masked_display}`; const signer = this.context()?.signer; if (!signer?.identity_document_masked) return ''; const type = signer.identity_document_type ? identityDocumentLabel(signer.identity_document_type, this.i18n) : ''; const country = this.alpha3Country(signer.identity_document_country); return [country, `${type} ${signer.identity_document_masked}`.trim()].filter(Boolean).join(' · '); }
+  registrationLabel(snapshot: NonNullable<Signer['representation_snapshot']>): string { return maskedCompanyDocument(snapshot, this.i18n.locale()); }
+  organizationLabel(snapshot: NonNullable<Signer['representation_snapshot']>): string { return [snapshot.legal_name || snapshot.name, maskedCompanyDocument(snapshot, this.i18n.locale())].filter(Boolean).join(' · '); }
   representativeLabel(): string { return ({ 'pt-BR':'Representando', en:'Representing', es:'En representación de', 'ja-JP':'代表する会社' } as Record<string, string>)[this.i18n.locale()]; }
   issuerLabel(): string { return ({ 'pt-BR':'Empresa emissora', en:'Issuing company', es:'Empresa emisora', 'ja-JP':'発行会社' } as Record<string, string>)[this.i18n.locale()]; }
   drawnSignatureLabel(): string { return ({ 'pt-BR':'Desenhe sua assinatura', en:'Draw your signature', es:'Dibuje su firma', 'ja-JP':'署名を描いてください' } as Record<string, string>)[this.i18n.locale()]; }

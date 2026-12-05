@@ -8,8 +8,9 @@ import Swal from 'sweetalert2';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
-import { I18nService, MessageKey } from '../core/i18n.service';
-import { SUPPORTED_COUNTRIES } from '../core/countries';
+import { I18nService } from '../core/i18n.service';
+import { countryOptions, documentInput, formatDocument, identityDocumentLabel, personalDocumentOptions } from '../core/identity-documents';
+import { RubricaSelectComponent } from '../components/rubrica-select.component';
 import { AccountIdentifier } from '../core/models';
 import { LanguagePickerComponent } from '../components/language-picker.component';
 import { OneTimeCodeComponent } from '../components/one-time-code.component';
@@ -21,7 +22,7 @@ interface RecoveryCodes { recovery_codes: string[]; }
 
 @Component({
   standalone: true,
-  imports: [FormsModule, LanguagePickerComponent, OneTimeCodeComponent, PasswordFieldComponent],
+  imports: [FormsModule, LanguagePickerComponent, OneTimeCodeComponent, PasswordFieldComponent, RubricaSelectComponent],
   template: `
     <main class="settings-shell">
       <header class="settings-top"><button type="button" class="brand-logo brand-button" aria-label="Rubrica" (click)="returnToDashboard()"><img src="icons/rubrica-brand/lockup/192x192/rubrica-lockup-primary-192x192.png" alt="Rubrica Signature" /></button><div class="button-row"><app-language-picker />@if (status() && !status()?.setup_required) { <button class="button secondary" (click)="returnToDashboard()">{{ i18n.text('backDashboard') }}</button> }<button class="button secondary" (click)="logout()">{{ i18n.text('logout') }}</button></div></header>
@@ -48,31 +49,33 @@ interface RecoveryCodes { recovery_codes: string[]; }
           <ul>
             @for (item of identifiers(); track item.id) {
               <li>
-                {{ item.issuing_country }} · {{ item.identifier_type }} {{ item.masked_display }}
-                @if (item.is_preferred) { <strong>{{ identityText('preferred') }}</strong> }
-                @else if (item.verification_status !== 'legacy') {
+                {{ item.issuing_country }} · {{ documentLabel(item.identifier_type) }} {{ item.masked_display }}
+                @if (item.verification_status === 'needs_review') { <strong>{{ identityText('needsReview') }}</strong> }
+                @else if (item.is_preferred) { <strong>{{ identityText('preferred') }}</strong> }
+                @else if (item.verification_status !== 'legacy' && item.verification_status !== 'needs_review') {
                   <button type="button" class="button secondary" (click)="preferIdentifier(item.id)" [disabled]="identitySaving()">{{ identityText('makePreferred') }}</button>
                 }
               </li>
             }
           </ul>
           <form class="form" (ngSubmit)="addIdentifier()">
-            <label>{{ i18n.text('documentCountry') }}
-              <select name="identityCountry" [(ngModel)]="identityCountry" (ngModelChange)="identityType = 'PASSPORT'" required>
-                <option value="">{{ i18n.text('chooseCountry') }}</option>
-                @for (country of countries; track country.code) {
-                  <option [value]="country.code">{{ i18n.text(country.nameKey) }}</option>
-                }
-              </select>
-            </label>
-            <label>{{ i18n.text('documentType') }}
-              <select name="identityType" [(ngModel)]="identityType" required>
-                @for (type of documentTypes(); track type.code) { <option [value]="type.code">{{ i18n.text(type.label) }}</option> }
-              </select>
-            </label>
-            <label>{{ i18n.text('documentNumber') }}
-              <input name="identityValue" [(ngModel)]="identityValue" required minlength="4" maxlength="80" autocomplete="off" />
-            </label>
+            <div class="form-field">
+              <span class="field-label">{{ i18n.text('documentCountry') }}</span>
+              <app-rubrica-select [value]="identityCountry" [options]="countryOptions()" [ariaLabel]="i18n.text('documentCountry')"
+                [fitViewport]="true" (valueChange)="setIdentityCountry($event)" />
+            </div>
+            @if (identityCountry) {
+              <div class="form-field">
+                <span class="field-label">{{ i18n.text('documentType') }}</span>
+                <app-rubrica-select [value]="identityType" [options]="documentTypes()" [ariaLabel]="i18n.text('documentType')"
+                  [fitViewport]="true" (valueChange)="identityType = $event; identityValue = ''" />
+              </div>
+              <label>{{ i18n.text('documentNumber') }}
+                <input name="identityValue" [ngModel]="identityValue" (ngModelChange)="setIdentityValue($event)"
+                  required minlength="4" [maxlength]="documentRule().maxLength" [placeholder]="documentRule().placeholder"
+                  [attr.inputmode]="documentRule().inputMode" autocomplete="off" />
+              </label>
+            }
             <button class="button" [disabled]="identitySaving() || !identityCountry || identityValue.trim().length < 4">{{ identityText('add') }}</button>
           </form>
         </section>
@@ -84,7 +87,6 @@ interface RecoveryCodes { recovery_codes: string[]; }
 export class SecurityPageComponent implements OnInit {
   readonly loading = signal(true); readonly confirming = signal(false); readonly status = signal<MfaStatus | null>(null); readonly setup = signal<MfaSetup | null>(null); readonly qrCode = signal(''); readonly recoveryCodes = signal<string[]>([]);
   code = ''; password = '';
-  readonly countries = SUPPORTED_COUNTRIES;
   readonly identifiers = signal<AccountIdentifier[]>([]);
   readonly identitySaving = signal(false);
   identityCountry = '';
@@ -92,21 +94,24 @@ export class SecurityPageComponent implements OnInit {
   identityValue = '';
   constructor(private readonly api: ApiService, private readonly auth: AuthService, private readonly route: ActivatedRoute, private readonly router: Router, private readonly feedback: FeedbackService, readonly i18n: I18nService) {}
   async ngOnInit() { if (!await this.auth.restore()) { await this.router.navigate(['/login']); return; } await this.loadStatus(); this.loading.set(false); if (!this.status()?.setup_required) await this.loadIdentifiers(); }
-  identityText(key: 'title' | 'preferred' | 'makePreferred' | 'add'): string {
+  identityText(key: 'title' | 'preferred' | 'makePreferred' | 'add' | 'needsReview'): string {
     const copy = {
-      'pt-BR': { title: 'Documentos de identificação', preferred: 'Padrão', makePreferred: 'Usar como padrão', add: 'Adicionar documento' },
-      en: { title: 'Identity documents', preferred: 'Default', makePreferred: 'Set as default', add: 'Add document' },
-      es: { title: 'Documentos de identidad', preferred: 'Predeterminado', makePreferred: 'Usar por defecto', add: 'Añadir documento' },
-      'ja-JP': { title: '本人確認書類', preferred: '既定', makePreferred: '既定にする', add: '書類を追加' },
+      'pt-BR': { title: 'Documentos de identificação', preferred: 'Padrão', makePreferred: 'Usar como padrão', add: 'Adicionar documento', needsReview: 'Adicione o documento correto' },
+      en: { title: 'Identity documents', preferred: 'Default', makePreferred: 'Set as default', add: 'Add document', needsReview: 'Add the correct document' },
+      es: { title: 'Documentos de identidad', preferred: 'Predeterminado', makePreferred: 'Usar por defecto', add: 'Añadir documento', needsReview: 'Añade el documento correcto' },
+      'ja-JP': { title: '本人確認書類', preferred: '既定', makePreferred: '既定にする', add: '書類を追加', needsReview: '正しい書類を追加してください' },
     };
     return copy[this.i18n.locale()][key];
   }
-  documentTypes(): { code: string; label: MessageKey }[] {
-    const passport = { code: 'PASSPORT', label: 'passport' } as const;
-    if (this.identityCountry === 'BR') return [passport, { code: 'BR_CPF', label: 'cpf' }, { code: 'BR_CNPJ', label: 'cnpj' }];
-    if (this.identityCountry === 'PT') return [passport, { code: 'PT_NIF', label: 'nif' }];
-    if (this.identityCountry === 'JP') return [passport, { code: 'RESIDENCE_CARD', label: 'residenceCard' }, { code: 'DRIVER_LICENSE', label: 'driverLicense' }];
-    return [passport, { code: 'NATIONAL_ID', label: 'nationalId' }];
+  countryOptions() { return countryOptions(this.i18n); }
+  documentTypes() { return personalDocumentOptions(this.identityCountry, this.i18n); }
+  documentLabel(type: string) { return identityDocumentLabel(type, this.i18n); }
+  documentRule() { return documentInput(this.identityType); }
+  setIdentityValue(value: string): void { this.identityValue = formatDocument(this.identityType, value); }
+  setIdentityCountry(country: string): void {
+    this.identityCountry = country;
+    this.identityType = this.documentTypes()[0]?.value ?? '';
+    this.identityValue = '';
   }
   private async loadIdentifiers() {
     try {

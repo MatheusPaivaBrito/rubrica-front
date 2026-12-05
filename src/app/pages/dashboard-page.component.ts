@@ -1,3 +1,4 @@
+import { identityDocumentLabel, maskedCompanyDocument, signerNeedsDocument } from '../core/identity-documents';
 import { WorkspaceSidebarComponent } from '../components/workspace-sidebar.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal } from '@angular/core';
@@ -1856,7 +1857,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     return this.tenants().filter((item) => item.role === 'admin');
   }
   organizationLabel(snapshot: NonNullable<Signer['representation_snapshot']>): string {
-    return [snapshot.legal_name || snapshot.name, snapshot.registration_masked]
+    return [snapshot.legal_name || snapshot.name, maskedCompanyDocument(snapshot, this.i18n.locale())]
       .filter(Boolean)
       .join(' · ');
   }
@@ -2394,34 +2395,53 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       }
       await Promise.all([this.loadSigners(request.id), this.loadSignerContacts(request.id)]);
       if (!this.isCurrentRequestDetails(request.id, run)) return;
-      if (!['BR_CPF', 'BR_CNPJ'].includes(created.identity_document_type || '')) {
-        if (created.identity_account_status === 'active') {
-          await Swal.fire({
-            icon: 'info',
-            title: 'CPF necessário para assinar',
-            text: `${created.name} já possui uma conta Rubrica, mas ainda precisa cadastrar um CPF ou CNPJ na própria conta antes de assinar. A solicitação pode ser aberta normalmente.`,
-            confirmButtonText: 'Entendi',
-            confirmButtonColor: '#a82035',
-          });
-        } else {
-          const invite = await Swal.fire({
-            icon: 'info',
-            title: created.identity_account_status === 'pending' ? 'Cadastro ainda não concluído' : 'Conta necessária para assinar',
-            text: created.identity_account_status === 'pending'
-              ? `${created.name} possui um cadastro pendente. Deseja reenviar o convite para ativar a conta e cadastrar o CPF?`
-              : `${created.name} ainda não possui uma conta Rubrica. Essa pessoa só poderá assinar depois de criar a conta e cadastrar o próprio CPF. Deseja enviar o convite para ${created.email}?`,
-            showCancelButton: true,
-            confirmButtonText: created.identity_account_status === 'pending' ? 'Reenviar convite' : 'Enviar convite',
-            cancelButtonText: this.i18n.text('cancel'),
-            confirmButtonColor: '#a82035',
-          });
-          if (invite.isConfirmed && this.isCurrentRequestDetails(request.id, run)) {
-            await firstValueFrom(this.api.post(this.workspacePath(`/signature-requests/${request.id}/signers/${created.id}/account-invitation`), {}));
-            await this.loadSigners(request.id);
-            if (this.isCurrentRequestDetails(request.id, run)) {
-              await this.feedback.success(`Convite enviado para ${created.email}.`);
-            }
-          }
+      if (created.identity_account_status !== 'active' || signerNeedsDocument(created, request.signature_mode)) {
+        const active = created.identity_account_status === 'active';
+        const pending = created.identity_account_status === 'pending';
+        const requiresBrazilianId = (created.signature_mode ?? request.signature_mode) !== 'evidence';
+        const copy = {
+          'pt-BR': {
+            documentTitle: 'Documento necessário para assinar', inviteTitle: pending ? 'Cadastro pendente' : 'Conta necessária para assinar',
+            documentHelp: requiresBrazilianId ? 'Peça à pessoa para cadastrar um documento brasileiro aceito pela modalidade escolhida.'
+              : 'Peça à pessoa para cadastrar um documento pessoal em Segurança.',
+            inviteHelp: `Enviar um convite a ${created.email} para ativar a conta e cadastrar um documento pessoal?`,
+            send: pending ? 'Reenviar convite' : 'Enviar convite', sent: `Convite enviado para ${created.email}.`, ok: 'Entendi',
+          },
+          en: {
+            documentTitle: 'Identity document required', inviteTitle: pending ? 'Account setup pending' : 'Account required to sign',
+            documentHelp: requiresBrazilianId ? 'Ask the signer to add a Brazilian document accepted by this signing method.'
+              : 'Ask the signer to add a personal identity document in Security.',
+            inviteHelp: `Send an invitation to ${created.email} to activate the account and add a personal identity document?`,
+            send: pending ? 'Resend invitation' : 'Send invitation', sent: `Invitation sent to ${created.email}.`, ok: 'OK',
+          },
+          es: {
+            documentTitle: 'Documento necesario para firmar', inviteTitle: pending ? 'Registro pendiente' : 'Cuenta necesaria para firmar',
+            documentHelp: requiresBrazilianId ? 'Pide al firmante que añada un documento brasileño aceptado por esta modalidad.'
+              : 'Pide al firmante que añada un documento personal en Seguridad.',
+            inviteHelp: `¿Enviar a ${created.email} una invitación para activar la cuenta y añadir un documento personal?`,
+            send: pending ? 'Reenviar invitación' : 'Enviar invitación', sent: `Invitación enviada a ${created.email}.`, ok: 'Entendido',
+          },
+          'ja-JP': {
+            documentTitle: '署名には本人確認書類が必要です', inviteTitle: pending ? 'アカウントの登録待ち' : '署名にはアカウントが必要です',
+            documentHelp: requiresBrazilianId ? 'この署名方式で利用できるブラジルの本人確認書類を登録するよう署名者に伝えてください。'
+              : 'セキュリティ設定で本人確認書類を登録するよう署名者に伝えてください。',
+            inviteHelp: `${created.email} に、アカウントの有効化と本人確認書類の登録を案内しますか？`,
+            send: pending ? '招待を再送' : '招待を送信', sent: `${created.email} に招待を送信しました。`, ok: '確認',
+          },
+        }[this.i18n.locale()];
+        const invite = await Swal.fire({
+          icon: 'info',
+          title: active ? copy.documentTitle : copy.inviteTitle,
+          text: active ? copy.documentHelp : copy.inviteHelp,
+          showCancelButton: !active,
+          confirmButtonText: active ? copy.ok : copy.send,
+          cancelButtonText: this.i18n.text('cancel'),
+          confirmButtonColor: '#a82035',
+        });
+        if (!active && invite.isConfirmed && this.isCurrentRequestDetails(request.id, run)) {
+          await firstValueFrom(this.api.post(this.workspacePath(`/signature-requests/${request.id}/signers/${created.id}/account-invitation`), {}));
+          await this.loadSigners(request.id);
+          if (this.isCurrentRequestDetails(request.id, run)) await this.feedback.success(copy.sent);
         }
       }
       if (!this.isCurrentRequestDetails(request.id, run)) return;
@@ -2769,16 +2789,16 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   stampSignerIdentity(): string {
     const signer = this.signers().find((item) => item.id === this.stampSignerId);
     return signer?.identity_document_masked
-      ? `${(signer.identity_document_type || '').replace('BR_', '')}: ${signer.identity_document_masked}`
-      : 'CPF/CNPJ confirmado no momento da assinatura';
+      ? `${identityDocumentLabel(signer.identity_document_type || '', this.i18n)}: ${signer.identity_document_masked}`
+      : this.i18n.text('documentNumber');
   }
   stampSignerRepresentation(): string {
     const signer = this.signers().find((item) => item.id === this.stampSignerId);
     const organization = signer?.representation_snapshot;
     return organization
-      ? [organization.legal_name || organization.name, organization.registration_masked]
+      ? [organization.legal_name || organization.name, maskedCompanyDocument(organization, this.i18n.locale())]
           .filter(Boolean)
-          .join(' · CNPJ: ')
+          .join(' · ')
       : '';
   }
   stampActionLabel(): string {

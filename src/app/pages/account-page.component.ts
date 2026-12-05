@@ -12,9 +12,7 @@ import { LanguagePickerComponent } from '../components/language-picker.component
 import { PasswordFieldComponent } from '../components/password-field.component';
 import { RubricaSelectComponent } from '../components/rubrica-select.component';
 import { TurnstileState, TurnstileWidgetComponent } from '../components/turnstile-widget.component';
-import { SUPPORTED_COUNTRIES } from '../core/countries';
-
-interface IdentityOption { value: string; label: MessageKey }
+import { countryOptions, documentInput, formatDocument, personalDocumentOptions } from '../core/identity-documents';
 
 @Component({
   standalone: true,
@@ -79,14 +77,26 @@ interface IdentityOption { value: string; label: MessageKey }
             </div>
           }
           @if (activationIdentityRequired) {
-            <label>{{ i18n.text('cpf') }} <input name="activationCpf" [ngModel]="documentValue" (ngModelChange)="documentValueChanged($event)" placeholder="000.000.000-00" maxlength="14" inputmode="numeric" required autocomplete="off" /></label>
-            <p class="field-help">O CPF será usado para validar assinaturas feitas com Serpro ID.</p>
+            <div class="form-field">
+              <span class="field-label">{{ i18n.text('documentCountry') }}</span>
+              <app-rubrica-select [value]="country" [options]="countryOptions()" [fitViewport]="true"
+                [ariaLabel]="i18n.text('documentCountry')" (valueChange)="setDocumentCountry($event)" />
+            </div>
+            @if (country) {
+              <div class="form-field">
+                <span class="field-label">{{ i18n.text('documentType') }}</span>
+                <app-rubrica-select [value]="documentType" [options]="documentSelectOptions()" [fitViewport]="true"
+                  [ariaLabel]="i18n.text('documentType')" (valueChange)="selectDocumentType($event)" />
+              </div>
+              <label>{{ i18n.text('documentNumber') }} <input name="activationDocument" [ngModel]="documentValue" (ngModelChange)="documentValueChanged($event)"
+                [placeholder]="documentPlaceholder()" [maxlength]="documentMaxLength()" [attr.inputmode]="documentInputMode()" minlength="4" required autocomplete="off" /></label>
+            }
           }
           <app-password-field name="password" [(ngModel)]="password" [label]="i18n.text('newPassword')" autocomplete="new-password" [minlength]="8" [maxlength]="128" [pattern]="passwordPattern" required />
           <ng-container [ngTemplateOutlet]="passwordRules" />
           <app-password-field name="passwordConfirmation" [(ngModel)]="passwordConfirmation" [label]="i18n.text('confirmPassword')" autocomplete="new-password" [minlength]="8" [maxlength]="128" required />
           <p class="password-match" [class.met]="passwordsMatch()"><i class="bi" [class.bi-check-circle-fill]="passwordsMatch()" [class.bi-circle]="!passwordsMatch()"></i>{{ i18n.text('passwordsMustMatch') }}</p>
-          <button class="button" [disabled]="!passwordMeetsPolicy() || !passwordsMatch() || (activationCountryRequired && !accountCountry) || (activationIdentityRequired && documentValue.replaceAll('.', '').replace('-', '').length !== 11)">{{ i18n.text('activateAccount') }}</button>
+          <button class="button" [disabled]="!passwordMeetsPolicy() || !passwordsMatch() || (activationCountryRequired && !accountCountry) || (activationIdentityRequired && (!country || documentValue.trim().length < 4))">{{ i18n.text('activateAccount') }}</button>
         </form>
       }
       <ng-template #passwordRules>
@@ -110,7 +120,6 @@ interface IdentityOption { value: string; label: MessageKey }
 })
 export class AccountPageComponent implements OnInit {
   @ViewChild(TurnstileWidgetComponent) turnstile?: TurnstileWidgetComponent;
-  readonly supportedCountries = SUPPORTED_COUNTRIES;
   titleKey: MessageKey = 'account';
   mode = '';
   accountCountry = '';
@@ -135,28 +144,14 @@ export class AccountPageComponent implements OnInit {
     this.returnUrl = candidate?.startsWith('/signing/') ? candidate : null;
     this.activationCountryRequired = this.route.snapshot.queryParamMap.get('country') === 'required';
     this.activationIdentityRequired = this.route.snapshot.queryParamMap.get('identity') === 'required';
-    if (this.activationIdentityRequired) { this.country = 'BR'; this.documentType = 'BR_CPF'; }
+    if (this.activationIdentityRequired) this.activationCountryRequired = true;
     const titleKeys: Record<string, MessageKey> = { register: 'createAccount', 'forgot-password': 'recovery', 'reset-password': 'newPassword', 'verify-email': 'verifyEmail' };
     this.titleKey = titleKeys[this.mode] ?? 'account';
   }
 
-  documentOptions(): IdentityOption[] {
-    if (this.country === 'BR') return [{ value: 'BR_CPF', label: 'cpf' }, { value: 'PASSPORT', label: 'passport' }, { value: 'OTHER', label: 'other' }];
-    if (this.country === 'PT') return [{ value: 'PT_NIF', label: 'nif' }, { value: 'PASSPORT', label: 'passport' }, { value: 'OTHER', label: 'other' }];
-    if (this.country === 'JP') return [{ value: 'PASSPORT', label: 'passport' }, { value: 'RESIDENCE_CARD', label: 'residenceCard' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }, { value: 'OTHER', label: 'other' }];
-    return [{ value: 'PASSPORT', label: 'passport' }, { value: 'NATIONAL_ID', label: 'nationalId' }, { value: 'RESIDENCE_CARD', label: 'residenceCard' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }, { value: 'TAX_ID', label: 'taxId' }, { value: 'OTHER', label: 'other' }];
-  }
+  countryOptions() { return countryOptions(this.i18n); }
 
-  countryOptions() {
-    return [
-      { value: '', label: this.i18n.text('chooseCountry'), disabled: true },
-      ...this.supportedCountries.map(item => ({ value: item.code, label: this.i18n.text(item.nameKey) })),
-    ];
-  }
-
-  documentSelectOptions() {
-    return this.documentOptions().map(option => ({ value: option.value, label: this.i18n.text(option.label) }));
-  }
+  documentSelectOptions() { return personalDocumentOptions(this.country, this.i18n); }
 
   foreignDocumentLabel(): string {
     return {
@@ -180,7 +175,7 @@ export class AccountPageComponent implements OnInit {
   setDocumentCountry(country: string): void {
     if (country === this.country) return;
     this.country = country;
-    this.documentType = this.documentOptions()[0]?.value ?? 'PASSPORT';
+    this.documentType = this.documentSelectOptions()[0]?.value ?? 'PASSPORT';
     this.documentValue = '';
   }
 
@@ -190,26 +185,10 @@ export class AccountPageComponent implements OnInit {
     this.documentValue = '';
   }
 
-  documentValueChanged(value: string): void {
-    if (this.documentType === 'BR_CPF') {
-      const digits = value.replace(/\D/g, '').slice(0, 11);
-      this.documentValue = digits.replace(/(\d{3})(?=\d)/g, '$1.').replace(/\.(\d{3})\.(\d{3})\.(\d{1,2})$/, '.$1.$2-$3');
-      return;
-    }
-    if (this.documentType === 'BR_CNPJ') {
-      const digits = value.replace(/\D/g, '').slice(0, 14);
-      this.documentValue = digits.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
-      return;
-    }
-    if (this.documentType === 'PT_NIF') {
-      this.documentValue = value.replace(/\D/g, '').slice(0, 9).replace(/(\d{3})(?=\d)/g, '$1 ').trimEnd();
-      return;
-    }
-    this.documentValue = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, this.documentType === 'PASSPORT' ? 12 : 30);
-  }
-  documentPlaceholder(): string { return this.documentType === 'BR_CPF' ? '000.000.000-00' : this.documentType === 'BR_CNPJ' ? '00.000.000/0000-00' : this.documentType === 'PT_NIF' ? '000 000 000' : this.documentType === 'PASSPORT' ? 'AB1234567' : ''; }
-  documentMaxLength(): number { return this.documentType === 'BR_CPF' ? 14 : this.documentType === 'BR_CNPJ' ? 18 : this.documentType === 'PT_NIF' ? 11 : this.documentType === 'PASSPORT' ? 12 : 30; }
-  documentInputMode(): string { return this.documentType === 'BR_CPF' || this.documentType === 'BR_CNPJ' || this.documentType === 'PT_NIF' ? 'numeric' : 'text'; }
+  documentValueChanged(value: string): void { this.documentValue = formatDocument(this.documentType, value); }
+  documentPlaceholder(): string { return documentInput(this.documentType).placeholder; }
+  documentMaxLength(): number { return documentInput(this.documentType).maxLength; }
+  documentInputMode(): string { return documentInput(this.documentType).inputMode; }
   hasUppercase(): boolean { return /[A-Z]/.test(this.password); }
   hasLowercase(): boolean { return /[a-z]/.test(this.password); }
   hasNumber(): boolean { return /\d/.test(this.password); }
@@ -232,8 +211,8 @@ export class AccountPageComponent implements OnInit {
       token: this.token,
       new_password: this.password,
       country_code: this.activationCountryRequired ? this.accountCountry : null,
-      identity_document_type: this.activationIdentityRequired ? 'BR_CPF' : null,
-      identity_document_country: this.activationIdentityRequired ? 'BR' : null,
+      identity_document_type: this.activationIdentityRequired ? this.documentType : null,
+      identity_document_country: this.activationIdentityRequired ? this.country : null,
       identity_document_value: this.activationIdentityRequired ? this.documentValue : null,
     }, this.i18n.text('emailVerified'));
     if (activated) await this.router.navigate(['/login'], { queryParams: this.returnUrl ? { returnUrl: this.returnUrl } : undefined });

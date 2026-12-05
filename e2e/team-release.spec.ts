@@ -30,7 +30,9 @@ test('enviar convite para a filial e salvar permissões sem alterar os assentos'
     }]);
     if (path === '/tenants/branch-b/members') return json(invitedEmail ? [{ ...member, auth_user_id: invitedEmail }] : []);
     if (path === '/tenants/branch-b/member-invitations') {
-      invitedEmail = route.request().postDataJSON().email;
+      const invitation = route.request().postDataJSON();
+      expect(invitation).toMatchObject({ document_country: 'ES', document_type: 'ES_NIE', document: 'X1234567L' });
+      invitedEmail = invitation.email;
       return route.fulfill({ status: 204 });
     }
     if (path === '/tenants/home/team/member/role') {
@@ -61,14 +63,20 @@ test('enviar convite para a filial e salvar permissões sem alterar os assentos'
   const invite = page.getByRole('dialog');
   await expect(invite).toContainText('Filial de teste');
   await invite.locator('input[name=memberName]').fill('Pessoa de teste');
-  await invite.locator('input[name=memberDocument]').fill('12345678909');
+  const issuer = invite.locator('app-rubrica-select').nth(0);
+  await issuer.locator('summary').click();
+  await issuer.getByRole('option', { name: 'Espanha', exact: true }).click();
+  const type = invite.locator('app-rubrica-select').nth(1);
+  await type.locator('summary').click();
+  await type.getByRole('option', { name: 'NIE', exact: true }).click();
+  await invite.locator('input[name=memberDocument]').fill('x1234567l');
   await invite.locator('input[name=memberEmail]').fill('filial@example.test');
   await invite.getByRole('button', { name: 'Enviar convite' }).click();
   await page.locator('.swal2-confirm').click();
   await expect(page.getByText('filial@example.test')).toBeVisible();
 
   await currentWorkspace.click();
-  await page.getByRole('button', { name: 'Permissões' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'member@example.test' }).getByRole('button', { name: 'Permissões' }).click();
   const permissions = page.getByRole('dialog');
   const stampPermissions = permissions.getByRole('group', { name: 'Carimbo da assinatura' });
   const placement = stampPermissions.getByRole('checkbox', { name: 'Posicionar carimbos no PDF' });
@@ -85,7 +93,7 @@ test('enviar convite para a filial e salvar permissões sem alterar os assentos'
   await permissions.getByRole('option', { name: 'Auditor' }).click();
   await permissions.locator('summary').filter({ hasText: 'Somente próprios' }).click();
   await permissions.getByRole('option', { name: 'Todos os arquivos' }).click();
-  await permissions.getByRole('checkbox', { name: /Assina só/ }).check();
+  await permissions.getByRole('checkbox', { name: 'Permitir assinatura em nome próprio' }).uncheck();
   expect(permissionsSaved).toBe(0);
   await permissions.getByRole('button', { name: 'Salvar permissões' }).click();
   await expect(permissions.getByRole('status')).toContainText('Perfil e acessos atualizados');

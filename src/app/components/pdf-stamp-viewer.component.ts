@@ -1,3 +1,4 @@
+import { identityDocumentLabel, maskedCompanyDocument } from '../core/identity-documents';
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, QueryList, SimpleChanges, ViewChildren, signal } from '@angular/core';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { GlobalWorkerOptions, getDocument, PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -177,14 +178,14 @@ export class PdfStampViewerComponent implements AfterViewInit, OnChanges, OnDest
   placementSignerIdentity(placement: StampPosition): string {
     const signer = this.placementSigner(placement);
     return signer?.identity_document_masked
-      ? `${(signer.identity_document_type || '').replace('BR_', '')}: ${signer.identity_document_masked}`
-      : this.isActivePlacement(placement) ? this.signerIdentity : 'CPF/CNPJ confirmado no momento da assinatura';
+      ? `${identityDocumentLabel(signer.identity_document_type || '', this.i18n)}: ${signer.identity_document_masked}`
+      : this.isActivePlacement(placement) ? this.signerIdentity : this.i18n.text('documentNumber');
   }
   placementSignerRepresentation(placement: StampPosition): string {
     const signer = this.placementSigner(placement);
     const organization = signer?.representation_snapshot;
     return organization
-      ? [organization.legal_name || organization.name, organization.registration_masked].filter(Boolean).join(' · CNPJ: ')
+      ? [organization.legal_name || organization.name, maskedCompanyDocument(organization, this.i18n.locale())].filter(Boolean).join(' · ')
       : this.isActivePlacement(placement) ? this.signerRepresentation : '';
   }
   placementSignerFlag(placement: StampPosition): string { return countryFlag(this.placementSignerCountry(placement)); }

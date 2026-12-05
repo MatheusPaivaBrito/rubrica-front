@@ -6,9 +6,9 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
-import { I18nService, Locale, MessageKey } from '../core/i18n.service';
+import { I18nService, Locale } from '../core/i18n.service';
 import { AccountIdentifier, TenantAccessState, TenantItem } from '../core/models';
-import { SUPPORTED_COUNTRIES } from '../core/countries';
+import { countryOptions, documentInput, formatDocument, personalDocumentOptions } from '../core/identity-documents';
 import { RubricaSelectComponent } from '../components/rubrica-select.component';
 
 interface ReactivationCopy {
@@ -62,7 +62,7 @@ interface ReactivationCopy {
                       [ariaLabel]="i18n.text('documentType')" [disabled]="submitting()" (valueChange)="documentType = $event; documentValue = ''" />
                   </div>
                   <label>{{ i18n.text('documentNumber') }}
-                    <input name="documentValue" [(ngModel)]="documentValue" [disabled]="submitting()" required minlength="4" maxlength="80" autocomplete="off" />
+                    <input name="documentValue" [ngModel]="documentValue" (ngModelChange)="setDocumentValue($event)" [placeholder]="documentRule().placeholder" [attr.inputmode]="documentRule().inputMode" [disabled]="submitting()" required minlength="4" [maxlength]="documentRule().maxLength" autocomplete="off" />
                   </label>
                 }
               }
@@ -97,28 +97,14 @@ export class AccountReactivationPageComponent implements OnInit {
   documentType = '';
   documentValue = '';
 
-  countryOptions() {
-    return [
-      { value: '', label: this.i18n.text('chooseCountry'), disabled: true },
-      ...SUPPORTED_COUNTRIES.map(item => ({ value: item.code, label: this.i18n.text(item.nameKey) })),
-    ];
-  }
-
-  documentOptions() {
-    const passport = { value: 'PASSPORT', label: 'passport' } as const;
-    const local: Record<string, { value: string; label: MessageKey }[]> = {
-      BR: [{ value: 'BR_CPF', label: 'cpf' }],
-      PT: [{ value: 'PT_NIF', label: 'nif' }],
-      JP: [{ value: 'RESIDENCE_CARD', label: 'residenceCard' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }],
-      US: [{ value: 'NATIONAL_ID', label: 'nationalId' }, { value: 'DRIVER_LICENSE', label: 'driverLicense' }],
-      ES: [{ value: 'NATIONAL_ID', label: 'nationalId' }, { value: 'RESIDENCE_CARD', label: 'residenceCard' }],
-    };
-    return [...(local[this.documentCountry] ?? []), passport].map(option => ({ value: option.value, label: this.i18n.text(option.label) }));
-  }
+  countryOptions() { return countryOptions(this.i18n); }
+  documentOptions() { return personalDocumentOptions(this.documentCountry, this.i18n); }
+  documentRule() { return documentInput(this.documentType); }
+  setDocumentValue(value: string): void { this.documentValue = formatDocument(this.documentType, value); }
 
   setDocumentCountry(country: string) {
     this.documentCountry = country;
-    this.documentType = this.documentOptions()[0].value;
+    this.documentType = this.documentOptions()[0]?.value ?? '';
     this.documentValue = '';
   }
 
@@ -152,7 +138,7 @@ export class AccountReactivationPageComponent implements OnInit {
         this.profile.set(profile);
         this.workspaceName = profile.name ?? '';
         this.accountCountry = profile.country_code ?? '';
-        this.identifiers.set(identifiers.filter(item => item.verification_status !== 'legacy' && item.identifier_type !== 'BR_CNPJ'));
+        this.identifiers.set(identifiers.filter(item => item.verification_status !== 'legacy' && item.verification_status !== 'needs_review' && item.identifier_type !== 'BR_CNPJ'));
       }
       this.state.set(state);
     } catch (error) { await this.feedback.error(error); }
@@ -169,7 +155,7 @@ export class AccountReactivationPageComponent implements OnInit {
         const identifier = await firstValueFrom(this.api.post<AccountIdentifier>('/users/me/identifiers', {
           issuing_country: this.documentCountry,
           identifier_type: this.documentType,
-          value: this.documentValue.trim(),
+          value: this.documentValue.replace(/[^A-Z0-9]/g, ''),
         }));
         this.identifiers.update(items => [...items, identifier]);
         this.documentValue = '';
