@@ -2403,28 +2403,28 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           'pt-BR': {
             documentTitle: 'Documento necessário para assinar', inviteTitle: pending ? 'Cadastro pendente' : 'Conta necessária para assinar',
             documentHelp: requiresBrazilianId ? 'Peça à pessoa para cadastrar um documento brasileiro aceito pela modalidade escolhida.'
-              : 'Peça à pessoa para cadastrar um documento pessoal em Segurança.',
+              : 'Peça à pessoa para cadastrar um documento pessoal em Configurações → Documentos.',
             inviteHelp: `Enviar um convite a ${created.email} para ativar a conta e cadastrar um documento pessoal?`,
             send: pending ? 'Reenviar convite' : 'Enviar convite', sent: `Convite enviado para ${created.email}.`, ok: 'Entendi',
           },
           en: {
             documentTitle: 'Identity document required', inviteTitle: pending ? 'Account setup pending' : 'Account required to sign',
             documentHelp: requiresBrazilianId ? 'Ask the signer to add a Brazilian document accepted by this signing method.'
-              : 'Ask the signer to add a personal identity document in Security.',
+              : 'Ask the signer to add a personal identity document in Settings → Documents.',
             inviteHelp: `Send an invitation to ${created.email} to activate the account and add a personal identity document?`,
             send: pending ? 'Resend invitation' : 'Send invitation', sent: `Invitation sent to ${created.email}.`, ok: 'OK',
           },
           es: {
             documentTitle: 'Documento necesario para firmar', inviteTitle: pending ? 'Registro pendiente' : 'Cuenta necesaria para firmar',
             documentHelp: requiresBrazilianId ? 'Pide al firmante que añada un documento brasileño aceptado por esta modalidad.'
-              : 'Pide al firmante que añada un documento personal en Seguridad.',
+              : 'Pide al firmante que añada un documento personal en Configuración → Documentos.',
             inviteHelp: `¿Enviar a ${created.email} una invitación para activar la cuenta y añadir un documento personal?`,
             send: pending ? 'Reenviar invitación' : 'Enviar invitación', sent: `Invitación enviada a ${created.email}.`, ok: 'Entendido',
           },
           'ja-JP': {
             documentTitle: '署名には本人確認書類が必要です', inviteTitle: pending ? 'アカウントの登録待ち' : '署名にはアカウントが必要です',
             documentHelp: requiresBrazilianId ? 'この署名方式で利用できるブラジルの本人確認書類を登録するよう署名者に伝えてください。'
-              : 'セキュリティ設定で本人確認書類を登録するよう署名者に伝えてください。',
+              : '設定の本人確認書類から書類を登録するよう署名者に伝えてください。',
             inviteHelp: `${created.email} に、アカウントの有効化と本人確認書類の登録を案内しますか？`,
             send: pending ? '招待を再送' : '招待を送信', sent: `${created.email} に招待を送信しました。`, ok: '確認',
           },

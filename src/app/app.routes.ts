@@ -26,6 +26,7 @@ export const routes: Routes = [
   { path: 'team', loadComponent: () => import('./pages/team-page.component').then(module => module.TeamPageComponent) },
   { path: 'a/:accountSlug/team', loadComponent: () => import('./pages/team-page.component').then(module => module.TeamPageComponent) },
   { path: 't/:tenantSlug/a/:accountSlug/team', loadComponent: () => import('./pages/team-page.component').then(module => module.TeamPageComponent) },
+  { path: 'account/documents', loadComponent: () => import('./pages/account-documents-page.component').then(module => module.AccountDocumentsPageComponent) },
   { path: 'security', loadComponent: () => import('./pages/security-page.component').then(module => module.SecurityPageComponent) },
   { path: 'plan', loadComponent: () => import('./pages/billing-page.component').then(module => module.BillingPageComponent) },
   { path: 'a/:accountSlug/plan', loadComponent: () => import('./pages/billing-page.component').then(module => module.BillingPageComponent) },

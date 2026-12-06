@@ -64,6 +64,7 @@ import { LanguagePickerComponent } from './language-picker.component';
                 @if (canEditIdentity()) {
                   <a [routerLink]="url('identity')" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="closeMobile()"><i class="bi bi-palette" aria-hidden="true"></i><span>{{ stampIdentityLabel() }}</span></a>
                 }
+                <button type="button" class="sidebar-action" (click)="accountDocuments()"><i class="bi bi-person-vcard" aria-hidden="true"></i><span>{{ i18n.text('accountDocuments') }}</span></button>
                 <button type="button" class="sidebar-action" [class.selected]="securityActive()" (click)="security()"><i class="bi bi-shield-lock" aria-hidden="true"></i><span>{{ i18n.text('dashboardSecurity') }}</span></button>
                 @if (workspaces().length > 1) {
                   <div class="sidebar-settings-workspace">
@@ -212,6 +213,7 @@ export class WorkspaceSidebarComponent implements OnChanges {
     const slug = this.auth.context()?.account_public_slug;
     return this.tenant && slug ? tenantDashboardUrl(this.tenant, slug).replace(/dashboard$/, page) : `/${page}`;
   }
+  accountDocuments() { this.closeMobile(); return this.router.navigate(['/account/documents']); }
   security() { this.closeMobile(); return this.router.navigate(['/security']); }
   settingsActive() { return this.router.url.includes('/plan') || this.router.url.split('?')[0].endsWith('/identity') || this.securityActive(); }
   securityActive() { return this.router.url.startsWith('/security'); }

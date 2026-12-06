@@ -370,10 +370,10 @@ export class SigningPageComponent implements OnInit {
   identityRequiredLabel(): string {
     if (this.signatureMode() === 'evidence') {
       return ({
-        'pt-BR': 'Para assinar, cadastre um documento de identidade em Segurança.',
-        en: 'To sign, add an identity document in Security.',
-        es: 'Para firmar, añade un documento de identidad en Seguridad.',
-        'ja-JP': '署名するには、セキュリティ設定で本人確認書類を追加してください。',
+        'pt-BR': 'Para assinar, cadastre um documento de identidade em Configurações → Documentos.',
+        en: 'To sign, add an identity document in Settings → Documents.',
+        es: 'Para firmar, añade un documento de identidad en Configuración → Documentos.',
+        'ja-JP': '署名するには、設定の本人確認書類から書類を追加してください。',
       })[this.i18n.locale()];
     }
     return ({ 'pt-BR': 'Para assinar, ative sua conta Rubrica e cadastre seu CPF. Depois, volte a este documento.', en: 'To sign, activate your Rubrica account and register your Brazilian CPF. Then return to this document.', es: 'Para firmar, activa tu cuenta Rubrica y registra tu CPF brasileño. Luego vuelve a este documento.', 'ja-JP': '署名するには Rubrica アカウントを有効化し、ブラジルの CPF を登録してからこの文書に戻ってください。' } as Record<string, string>)[this.i18n.locale()];
